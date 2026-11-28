@@ -6,9 +6,9 @@ import { requireTeamMember } from "@/lib/auth";
 import { CACHE_TAGS } from "@/lib/cache";
 import { parseCodeforcesRef } from "@/lib/codeforces";
 import { parseLeetCodeRef } from "@/lib/leetcode";
-import { NotificationService } from "@/lib/notifications";
 import { detectPlatform } from "@/lib/platform";
 import { prisma } from "@/lib/prisma";
+import { syncMatchingProposalsForLog } from "@/lib/proposal-sync";
 import { resolveSubmittedSolution } from "@/lib/solutions";
 import { sanitizeHttpUrl } from "@/lib/url";
 import type { SolutionAttachMode } from "@/types";
@@ -135,12 +135,26 @@ export async function createProblemLogAction(input: ProblemLogInput): Promise<{
     select: { id: true },
   });
 
+  const proposalSync = await syncMatchingProposalsForLog({
+    teamId: user.teamId,
+    userId: user.id,
+    userName: user.name,
+    logId: created.id,
+    url: ref.url,
+    externalId: ref.externalId,
+    solved: input.solved,
+  });
+
   updateTag(CACHE_TAGS.teamStats(user.teamId));
   updateTag(CACHE_TAGS.userNav(user.id));
   revalidatePath("/");
   revalidatePath("/questoes");
   revalidatePath("/questoes/[id]", "page");
   revalidatePath("/revisao");
+  revalidatePath("/propostos");
+  if (proposalSync.updatedCount > 0) {
+    revalidatePath("/notificacoes");
+  }
   revalidatePath("/membros");
 
   return { id: created.id };
@@ -245,6 +259,16 @@ export async function updateProblemLogAction(
     },
   });
 
+  const proposalSync = await syncMatchingProposalsForLog({
+    teamId: user.teamId,
+    userId: user.id,
+    userName: user.name,
+    logId: id,
+    url: ref.url,
+    externalId: ref.externalId,
+    solved: input.solved,
+  });
+
   updateTag(CACHE_TAGS.teamStats(user.teamId));
   updateTag(CACHE_TAGS.userNav(user.id));
   revalidatePath("/");
@@ -252,6 +276,9 @@ export async function updateProblemLogAction(
   revalidatePath("/questoes/[id]", "page");
   revalidatePath("/revisao");
   revalidatePath("/propostos");
+  if (proposalSync.updatedCount > 0) {
+    revalidatePath("/notificacoes");
+  }
   revalidatePath("/membros");
 
   return {};
@@ -275,11 +302,7 @@ export async function resolveReviewProblemAction(
     where: { id },
     include: {
       fromProposals: {
-        include: {
-          proposer: {
-            select: { id: true, email: true, name: true },
-          },
-        },
+        select: { id: true },
       },
     },
   });
@@ -334,42 +357,16 @@ export async function resolveReviewProblemAction(
     },
   });
 
-  const proposalsToComplete = existing.fromProposals.filter(
-    (proposal) => proposal.status !== "FEITO"
-  );
-
-  if (proposalsToComplete.length > 0) {
-    await prisma.proposedProblem.updateMany({
-      where: {
-        id: { in: proposalsToComplete.map((p) => p.id) },
-      },
-      data: { status: "FEITO" },
-    });
-
-    const proposalsToNotify = proposalsToComplete.filter(
-      (proposal) => proposal.proposer.id !== user.id
-    );
-
-    if (proposalsToNotify.length > 0) {
-      await NotificationService.notifyProposalStatusUpdatedBatch(
-        proposalsToNotify.map((proposal) => ({
-          proposerId: proposal.proposer.id,
-          proposerEmail: proposal.proposer.email,
-          assigneeName: user.name,
-          problemTitle: proposal.title,
-          status: "FEITO" as const,
-          proposedProblemId: proposal.id,
-        }))
-      );
-
-      const notifiedProposers = new Set(
-        proposalsToNotify.map((p) => p.proposer.id)
-      );
-      for (const proposerId of notifiedProposers) {
-        updateTag(CACHE_TAGS.userNav(proposerId));
-      }
-    }
-  }
+  await syncMatchingProposalsForLog({
+    teamId: user.teamId,
+    userId: user.id,
+    userName: user.name,
+    logId: id,
+    url: existing.url,
+    externalId: existing.externalId,
+    solved: true,
+    linkedProposalIds: existing.fromProposals.map((p) => p.id),
+  });
 
   updateTag(CACHE_TAGS.teamStats(user.teamId));
   updateTag(CACHE_TAGS.userNav(user.id));

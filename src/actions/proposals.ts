@@ -226,15 +226,16 @@ export async function updateProposalStatusAction(
 
   const nextStatus = params.status;
   const resolvedSolution =
-    nextStatus === "FEITO"
+    nextStatus === "FEITO" || nextStatus === "TENTOU"
       ? await resolveSubmittedSolution({
-          solved: true,
+          solved: nextStatus === "FEITO",
           problemUrl: proposal.url,
           userCfHandle: user.cfHandle,
-          solutionMode: params.solutionMode,
-          solutionUrl: params.solutionUrl,
+          solutionMode: nextStatus === "FEITO" ? params.solutionMode : "code",
+          solutionUrl: nextStatus === "FEITO" ? params.solutionUrl : null,
           solutionCode: params.solutionCode,
-          allowAutoResolve: params.allowAutoSolutionLink,
+          allowAutoResolve:
+            nextStatus === "FEITO" ? params.allowAutoSolutionLink : false,
         })
       : null;
 
@@ -348,8 +349,11 @@ export async function updateProposalStatusAction(
       const hasNewSolution = Boolean(
         resolvedSolution?.solutionUrl || resolvedSolution?.solutionCode
       );
-      const preserveExistingSolution =
-        solved && existingLog.solved && !hasNewSolution;
+      const preserveExistingSolution = solved
+        ? existingLog.solved && !hasNewSolution
+        : !existingLog.solved &&
+          Boolean(existingLog.solutionCode) &&
+          !resolvedSolution?.solutionCode;
 
       const nextAttemptCount =
         solved && existingLog.solved
@@ -372,19 +376,19 @@ export async function updateProposalStatusAction(
             : null,
           attemptCount: nextAttemptCount,
           notes: trimmedNotes || undefined,
-          ...(solved && resolvedSolution
-            ? preserveExistingSolution
-              ? {}
-              : {
+          ...(preserveExistingSolution
+            ? {}
+            : solved && resolvedSolution
+              ? {
                   solutionUrl: resolvedSolution.solutionUrl,
                   ...(resolvedSolution.updateSolutionCode
                     ? { solutionCode: resolvedSolution.solutionCode }
                     : {}),
                 }
-            : {
-                solutionUrl: null,
-                solutionCode: null,
-              }),
+              : {
+                  solutionUrl: null,
+                  solutionCode: resolvedSolution?.solutionCode ?? null,
+                }),
         },
       });
     } else {
@@ -406,9 +410,7 @@ export async function updateProposalStatusAction(
               ? "Questão salva para fazer depois."
               : `Questão proposta por ${proposal.proposer.name}.`),
           solutionUrl: solved ? (resolvedSolution?.solutionUrl ?? null) : null,
-          solutionCode: solved
-            ? (resolvedSolution?.solutionCode ?? null)
-            : null,
+          solutionCode: resolvedSolution?.solutionCode ?? null,
           topics: {
             connect: topicIds,
           },

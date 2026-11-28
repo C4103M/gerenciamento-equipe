@@ -209,10 +209,8 @@ export default async function ProblemOverviewPage({
   });
 
   const idsWithCode = await getLogIdsWithSolutionCode([
-    ...matchedLogsRaw.filter((log) => log.solved).map((log) => log.id),
-    ...proposalsRaw
-      .map((p) => (p.resultingLog?.solved ? p.resultingLog.id : ""))
-      .filter(Boolean),
+    ...matchedLogsRaw.map((log) => log.id),
+    ...proposalsRaw.map((p) => p.resultingLog?.id ?? "").filter(Boolean),
   ]);
 
   const logs: OverviewLogItem[] = matchedLogsRaw.map((log) => ({
@@ -258,7 +256,7 @@ export default async function ProblemOverviewPage({
     resultingLogId: p.resultingLogId,
     solutionUrl: p.resultingLog?.solved ? p.resultingLog.solutionUrl : null,
     hasSolutionCode: Boolean(
-      p.resultingLog?.solved && idsWithCode.has(p.resultingLog.id)
+      p.resultingLog && idsWithCode.has(p.resultingLog.id)
     ),
     viewedAt: p.viewedAt ? p.viewedAt.toISOString() : null,
     createdAt: p.createdAt.toISOString(),

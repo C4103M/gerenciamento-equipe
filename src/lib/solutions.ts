@@ -13,7 +13,7 @@ import {
 import type { SolutionAttachMode } from "@/types";
 
 /**
- * Returns the subset of `ProblemLog` IDs that are solved and have non-null pasted `solutionCode`,
+ * Returns the subset of `ProblemLog` IDs that have non-null pasted `solutionCode`,
  * avoiding transferring full source code payloads on list views.
  */
 export async function getLogIdsWithSolutionCode(
@@ -27,7 +27,6 @@ export async function getLogIdsWithSolutionCode(
   const rows = await prisma.problemLog.findMany({
     where: {
       id: { in: uniqueIds },
-      solved: true,
       solutionCode: { not: null },
     },
     select: { id: true },
@@ -39,7 +38,8 @@ export async function getLogIdsWithSolutionCode(
 /**
  * Resolves and validates mutually exclusive solution fields (`solutionUrl` vs `solutionCode`)
  * on server mutations. Manual `solutionUrl` input is disallowed; submission links are only
- * accepted when auto-assembled for Codeforces problems.
+ * accepted when auto-assembled for solved Codeforces problems. Unsolved problems may still
+ * attach source code for team debugging.
  */
 export async function resolveSubmittedSolution(params: {
   solved: boolean;
@@ -56,9 +56,27 @@ export async function resolveSubmittedSolution(params: {
   updateSolutionCode: boolean;
 }> {
   if (!params.solved) {
+    if (params.solutionCode === undefined) {
+      return {
+        solutionUrl: null,
+        solutionCode: null,
+        updateSolutionCode: false,
+      };
+    }
+
+    const codeCheck = normalizeOptionalSolutionCode(params.solutionCode);
+    if (codeCheck.tooLong) {
+      return {
+        error: `O código não pode exceder ${MAX_SOLUTION_CODE_LENGTH} caracteres.`,
+        solutionUrl: null,
+        solutionCode: null,
+        updateSolutionCode: false,
+      };
+    }
+
     return {
       solutionUrl: null,
-      solutionCode: null,
+      solutionCode: codeCheck.value,
       updateSolutionCode: true,
     };
   }

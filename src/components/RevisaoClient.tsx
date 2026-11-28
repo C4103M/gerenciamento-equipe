@@ -520,7 +520,8 @@ export function RevisaoClient({
                       </div>
                     ) : null}
 
-                    {item.solved && (item.solutionUrl || item.hasSolutionCode) ? (
+                    {(item.solved && item.solutionUrl) ||
+                    item.hasSolutionCode ? (
                       <div className="relative z-20 w-fit">
                         <SolutionLinks
                           problemLogId={item.id}
@@ -528,7 +529,8 @@ export function RevisaoClient({
                           problemUrl={item.url}
                           platform={item.platform}
                           author={item.user}
-                          solutionUrl={item.solutionUrl}
+                          solved={item.solved}
+                          solutionUrl={item.solved ? item.solutionUrl : null}
                           hasSolutionCode={item.hasSolutionCode}
                         />
                       </div>

@@ -644,9 +644,12 @@ export function PropostosClient({
                     </div>
                   ) : null}
 
-                  {proposal.status === "FEITO" &&
-                  (proposal.solutionUrl ||
-                    (proposal.hasSolutionCode && proposal.resultingLogId)) ? (
+                  {(proposal.status === "FEITO" &&
+                    (proposal.solutionUrl ||
+                      (proposal.hasSolutionCode && proposal.resultingLogId))) ||
+                  (proposal.status === "TENTOU" &&
+                    proposal.hasSolutionCode &&
+                    proposal.resultingLogId) ? (
                     <div className="relative z-20 w-fit">
                       <SolutionLinks
                         problemLogId={proposal.resultingLogId}
@@ -654,7 +657,12 @@ export function PropostosClient({
                         problemUrl={proposal.url}
                         platform={proposal.platform}
                         author={proposal.assignee}
-                        solutionUrl={proposal.solutionUrl}
+                        solved={proposal.status === "FEITO"}
+                        solutionUrl={
+                          proposal.status === "FEITO"
+                            ? proposal.solutionUrl
+                            : null
+                        }
                         hasSolutionCode={proposal.hasSolutionCode}
                       />
                     </div>
@@ -815,7 +823,11 @@ function ProposalResponseModal({
                 solutionMode === "link" ? solutionUrl || null : null,
               solutionCode: solutionMode === "code" ? solutionCode : null,
             }
-          : {}),
+          : {
+              solutionMode: "code" as const,
+              solutionUrl: null,
+              solutionCode,
+            }),
       });
 
       if (result.error) {
@@ -994,21 +1006,20 @@ function ProposalResponseModal({
               />
             </div>
 
-            {!isAttempted ? (
-              <SolutionFieldsInput
-                mode={solutionMode}
-                onModeChange={setSolutionMode}
-                problemUrl={proposal.url}
-                solutionUrl={solutionUrl}
-                onSolutionUrlChange={setSolutionUrl}
-                dismissedAutoLink={dismissedAutoLink}
-                onDismissAutoLinkChange={setDismissedAutoLink}
-                solutionCode={solutionCode}
-                onSolutionCodeChange={setSolutionCode}
-                disabled={isSubmitting}
-                codeInputId="proposal-solution-code"
-              />
-            ) : null}
+            <SolutionFieldsInput
+              solved={!isAttempted}
+              mode={isAttempted ? "code" : solutionMode}
+              onModeChange={setSolutionMode}
+              problemUrl={proposal.url}
+              solutionUrl={solutionUrl}
+              onSolutionUrlChange={setSolutionUrl}
+              dismissedAutoLink={dismissedAutoLink}
+              onDismissAutoLinkChange={setDismissedAutoLink}
+              solutionCode={solutionCode}
+              onSolutionCodeChange={setSolutionCode}
+              disabled={isSubmitting}
+              codeInputId="proposal-solution-code"
+            />
           </div>
 
           <div className="flex items-center justify-end gap-2.5 border-t border-zinc-800 bg-zinc-900/95 px-6 py-4">

@@ -202,7 +202,7 @@ export default async function QuestoesPage({
       : initialLogsRaw;
 
   const idsWithCode = await getLogIdsWithSolutionCode(
-    problemLogsRaw.filter((log) => log.solved).map((log) => log.id)
+    problemLogsRaw.map((log) => log.id)
   );
 
   const initialProblems: ProblemLogItem[] = problemLogsRaw.map((log) => ({

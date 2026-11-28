@@ -153,7 +153,7 @@ export default async function DashboardPage({
       : [initialLatestLogs, initialOpenProposalsCount];
 
   const latestLogIdsWithCode = await getLogIdsWithSolutionCode(
-    latestLogs.filter((log) => log.solved).map((log) => log.id)
+    latestLogs.map((log) => log.id)
   );
 
   const topicsById = new Map<string, TopicItem>(
@@ -760,8 +760,8 @@ export default async function DashboardPage({
                         </div>
                       ) : null}
 
-                      {log.solved &&
-                      (log.solutionUrl || latestLogIdsWithCode.has(log.id)) ? (
+                      {(log.solved && log.solutionUrl) ||
+                      latestLogIdsWithCode.has(log.id) ? (
                         <div className="relative z-20 w-fit">
                           <SolutionLinks
                             size="xs"
@@ -770,7 +770,8 @@ export default async function DashboardPage({
                             problemUrl={log.url}
                             platform={log.platform}
                             author={log.user}
-                            solutionUrl={log.solutionUrl}
+                            solved={log.solved}
+                            solutionUrl={log.solved ? log.solutionUrl : null}
                             hasSolutionCode={latestLogIdsWithCode.has(log.id)}
                           />
                         </div>

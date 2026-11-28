@@ -7,16 +7,18 @@ import { cn } from "@/lib/utils";
 
 export interface SolutionCodeBlockProps {
   problemLogId: string;
+  solved?: boolean;
   cachedCode?: string | null;
   onCodeLoaded?: (code: string | null) => void;
   maxHeightClass?: string;
 }
 
 /**
- * Fetches and renders pasted solution source code on demand with line numbers and 1-click copy.
+ * Fetches and renders pasted solution or attempt source code on demand with line numbers and 1-click copy.
  */
 export function SolutionCodeBlock({
   problemLogId,
+  solved = true,
   cachedCode,
   onCodeLoaded,
   maxHeightClass = "max-h-[60vh]",
@@ -25,6 +27,7 @@ export function SolutionCodeBlock({
     <SolutionCodeBlockContent
       key={problemLogId}
       problemLogId={problemLogId}
+      solved={solved}
       cachedCode={cachedCode}
       onCodeLoaded={onCodeLoaded}
       maxHeightClass={maxHeightClass}
@@ -34,6 +37,7 @@ export function SolutionCodeBlock({
 
 function SolutionCodeBlockContent({
   problemLogId,
+  solved = true,
   cachedCode,
   onCodeLoaded,
   maxHeightClass = "max-h-[60vh]",
@@ -73,7 +77,7 @@ function SolutionCodeBlockContent({
       onCodeLoadedRef.current?.(fetched);
     } catch {
       if (requestSeqRef.current !== seq) return;
-      setError("Não foi possível carregar o código da solução.");
+      setError("Não foi possível carregar o código salvo.");
       setCode(null);
     } finally {
       if (requestSeqRef.current === seq) {
@@ -102,7 +106,7 @@ function SolutionCodeBlockContent({
       })
       .catch(() => {
         if (cancelled || requestSeqRef.current !== seq) return;
-        setError("Não foi possível carregar o código da solução.");
+        setError("Não foi possível carregar o código salvo.");
         setCode(null);
       })
       .finally(() => {
@@ -148,19 +152,28 @@ function SolutionCodeBlockContent({
       {/* Code Toolbar */}
       <div className="flex items-center justify-between border-b border-zinc-800/80 bg-zinc-950/90 px-4 py-2.5 text-xs">
         <div className="flex items-center gap-2 text-zinc-400">
-          <Code2 className="h-3.5 w-3.5 text-indigo-400" aria-hidden="true" />
+          <Code2
+            className={cn(
+              "h-3.5 w-3.5",
+              solved ? "text-indigo-400" : "text-amber-400"
+            )}
+            aria-hidden="true"
+          />
           {isLoading ? (
             <span>Carregando código salvo...</span>
           ) : code ? (
             <span>
-              Solução colada ·{" "}
+              {solved ? "Solução colada" : "Código da tentativa (não resolvida)"}{" "}
+              ·{" "}
               <strong className="font-mono font-medium text-zinc-200">
                 {lines.length}
               </strong>{" "}
               {lines.length === 1 ? "linha" : "linhas"}
             </span>
           ) : (
-            <span>Código da solução</span>
+            <span>
+              {solved ? "Código da solução" : "Código da tentativa"}
+            </span>
           )}
         </div>
 
@@ -225,7 +238,9 @@ function SolutionCodeBlockContent({
           </div>
         ) : !code ? (
           <div className="py-12 text-center font-sans text-sm text-zinc-400">
-            Nenhum código de solução cadastrado para esta questão.
+            {solved
+              ? "Nenhum código de solução cadastrado para esta questão."
+              : "Nenhum código de tentativa cadastrado para esta questão."}
           </div>
         ) : (
           <table className="w-full border-collapse">

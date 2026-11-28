@@ -933,7 +933,9 @@ export async function commitMemberLeetCodeSyncBatchAction(params: {
                 solutionUrl: item.cleanSolutionUrl ?? existing.solutionUrl,
                 ...(item.cleanSolutionCode !== null
                   ? { solutionCode: item.cleanSolutionCode }
-                  : {}),
+                  : !existing.solved
+                    ? { solutionCode: null }
+                    : {}),
                 externalId: existing.externalId ?? item.externalId,
                 ...(cleanTopics.length > 0
                   ? {

@@ -111,6 +111,24 @@ export function ProblemOverviewClient({
     return members.filter((m) => !loggedUserIds.has(m.id));
   }, [logs, members]);
 
+  const suggestedDifficulty = useMemo(() => {
+    const myOpenProposal = proposals.find(
+      (p) =>
+        p.assigneeId === currentUserId &&
+        p.status !== "FEITO" &&
+        p.status !== "DESCARTADO" &&
+        p.suggestedDifficulty !== null
+    );
+    const anyProposalWithDifficulty = proposals.find(
+      (p) => p.suggestedDifficulty !== null
+    );
+    return (
+      myOpenProposal?.suggestedDifficulty ??
+      anyProposalWithDifficulty?.suggestedDifficulty ??
+      undefined
+    );
+  }, [proposals, currentUserId]);
+
   const prefill = useMemo<ProblemFormPrefill>(
     () => ({
       title: problem.title,
@@ -118,8 +136,9 @@ export function ProblemOverviewClient({
       externalId: problem.externalId,
       externalRating: problem.externalRating,
       topicIds: problem.topics.map((t) => t.id),
+      perceivedDifficulty: suggestedDifficulty,
     }),
-    [problem]
+    [problem, suggestedDifficulty]
   );
 
   function toggleSolution(id: string) {

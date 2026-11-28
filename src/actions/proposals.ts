@@ -1,6 +1,6 @@
 "use server";
 
-import type { Difficulty, ProposalStatus } from "@prisma/client";
+import type { Difficulty, Prisma, ProposalStatus } from "@prisma/client";
 import { revalidatePath, updateTag } from "next/cache";
 import { requireTeamMember } from "@/lib/auth";
 import { CACHE_TAGS } from "@/lib/cache";
@@ -9,6 +9,12 @@ import { parseLeetCodeRef } from "@/lib/leetcode";
 import { NotificationService } from "@/lib/notifications";
 import { detectPlatform } from "@/lib/platform";
 import { prisma } from "@/lib/prisma";
+import {
+  buildComparableUrlVariants,
+  normalizeComparableUrl,
+  resolveCanonicalExternalId,
+  syncMatchingProposalsForLog,
+} from "@/lib/proposal-sync";
 import { resolveSubmittedSolution } from "@/lib/solutions";
 import { sanitizeHttpUrl } from "@/lib/url";
 import type { SolutionAttachMode } from "@/types";
@@ -251,24 +257,130 @@ export async function updateProposalStatusAction(
   if (nextStatus === "TENTOU" || nextStatus === "FEITO") {
     const solved = nextStatus === "FEITO";
     const needsReview = !solved;
+    const canonicalExternalId = resolveCanonicalExternalId(
+      proposal.externalId,
+      proposal.url
+    );
+
+    type ExistingLogForProposal = {
+      id: string;
+      url: string;
+      externalId: string | null;
+      solved: boolean;
+      reviewedAt: Date | null;
+      attemptCount: number;
+      solutionUrl: string | null;
+      solutionCode: string | null;
+    };
+
+    let existingLog: ExistingLogForProposal | null = null;
 
     if (resultingLogId) {
+      existingLog = await prisma.problemLog.findUnique({
+        where: { id: resultingLogId },
+        select: {
+          id: true,
+          url: true,
+          externalId: true,
+          solved: true,
+          reviewedAt: true,
+          attemptCount: true,
+          solutionUrl: true,
+          solutionCode: true,
+        },
+      });
+      if (!existingLog) {
+        resultingLogId = null;
+      }
+    }
+
+    if (!resultingLogId) {
+      const urlVariants = buildComparableUrlVariants(proposal.url);
+      const orConditions: Prisma.ProblemLogWhereInput[] = [];
+      if (canonicalExternalId) {
+        orConditions.push({ externalId: canonicalExternalId });
+        orConditions.push({ platform: proposal.platform, externalId: null });
+      }
+      if (urlVariants.length > 0) {
+        orConditions.push({ url: { in: urlVariants } });
+      }
+
+      if (orConditions.length > 0) {
+        const candidateLogs = await prisma.problemLog.findMany({
+          where: {
+            teamId: proposal.teamId,
+            userId: user.id,
+            OR: orConditions,
+          },
+          select: {
+            id: true,
+            url: true,
+            externalId: true,
+            solved: true,
+            reviewedAt: true,
+            attemptCount: true,
+            solutionUrl: true,
+            solutionCode: true,
+          },
+          orderBy: [{ solved: "desc" }, { updatedAt: "desc" }],
+        });
+
+        const proposalComparableUrl = normalizeComparableUrl(proposal.url);
+        const matchedLogs = candidateLogs.filter(
+          (log) =>
+            (canonicalExternalId &&
+              resolveCanonicalExternalId(log.externalId, log.url) ===
+                canonicalExternalId) ||
+            normalizeComparableUrl(log.url) === proposalComparableUrl
+        );
+
+        existingLog = solved
+          ? (matchedLogs[0] ?? null)
+          : (matchedLogs.find((log) => !log.solved) ?? null);
+
+        if (existingLog) {
+          resultingLogId = existingLog.id;
+        }
+      }
+    }
+
+    if (resultingLogId && existingLog) {
+      const hasNewSolution = Boolean(
+        resolvedSolution?.solutionUrl || resolvedSolution?.solutionCode
+      );
+      const preserveExistingSolution =
+        solved && existingLog.solved && !hasNewSolution;
+
+      const nextAttemptCount =
+        solved && existingLog.solved
+          ? parsedAttemptCount
+            ? Math.max(existingLog.attemptCount, parsedAttemptCount)
+            : existingLog.attemptCount
+          : (parsedAttemptCount ?? { increment: 1 });
+
       await prisma.problemLog.update({
         where: { id: resultingLogId },
         data: {
+          externalId: existingLog.externalId ?? canonicalExternalId,
           perceivedDifficulty: difficulty,
           solved,
           needsReview,
-          reviewedAt: solved ? new Date() : null,
-          attemptCount: parsedAttemptCount ?? { increment: 1 },
+          reviewedAt: solved
+            ? existingLog.solved
+              ? (existingLog.reviewedAt ?? new Date())
+              : new Date()
+            : null,
+          attemptCount: nextAttemptCount,
           notes: trimmedNotes || undefined,
           ...(solved && resolvedSolution
-            ? {
-                solutionUrl: resolvedSolution.solutionUrl,
-                ...(resolvedSolution.updateSolutionCode
-                  ? { solutionCode: resolvedSolution.solutionCode }
-                  : {}),
-              }
+            ? preserveExistingSolution
+              ? {}
+              : {
+                  solutionUrl: resolvedSolution.solutionUrl,
+                  ...(resolvedSolution.updateSolutionCode
+                    ? { solutionCode: resolvedSolution.solutionCode }
+                    : {}),
+                }
             : {
                 solutionUrl: null,
                 solutionCode: null,
@@ -283,11 +395,7 @@ export async function updateProposalStatusAction(
           title: proposal.title,
           url: proposal.url,
           platform: proposal.platform,
-          externalId:
-            proposal.externalId ??
-            parseCodeforcesRef(proposal.url)?.externalId ??
-            parseLeetCodeRef(proposal.url)?.externalId ??
-            null,
+          externalId: canonicalExternalId,
           perceivedDifficulty: difficulty,
           solved,
           needsReview,
@@ -328,6 +436,18 @@ export async function updateProposalStatusAction(
       problemTitle: proposal.title,
       status: nextStatus,
       proposedProblemId: proposal.id,
+    });
+  }
+
+  if ((nextStatus === "FEITO" || nextStatus === "TENTOU") && resultingLogId) {
+    await syncMatchingProposalsForLog({
+      teamId: proposal.teamId,
+      userId: user.id,
+      userName: user.name,
+      logId: resultingLogId,
+      url: proposal.url,
+      externalId: resolveCanonicalExternalId(proposal.externalId, proposal.url),
+      solved: nextStatus === "FEITO",
     });
   }
 

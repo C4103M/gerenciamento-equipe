@@ -16,10 +16,11 @@ export interface SolutionViewerModalProps {
   problemUrl: string;
   platform: Platform;
   author: Pick<MemberSummary, "name" | "avatarColor">;
+  solved?: boolean;
   solutionUrl?: string | null;
 }
 
-/** Accessible dialog fetching and displaying pasted solution source code on demand. */
+/** Accessible dialog fetching and displaying pasted solution or attempt source code on demand. */
 export function SolutionViewerModal({
   open,
   onClose,
@@ -28,6 +29,7 @@ export function SolutionViewerModal({
   problemUrl,
   platform,
   author,
+  solved = true,
   solutionUrl,
 }: SolutionViewerModalProps) {
   if (!open) return null;
@@ -41,6 +43,7 @@ export function SolutionViewerModal({
       problemUrl={problemUrl}
       platform={platform}
       author={author}
+      solved={solved}
       solutionUrl={solutionUrl}
     />
   );
@@ -53,6 +56,7 @@ function SolutionViewerContent({
   problemUrl,
   platform,
   author,
+  solved = true,
   solutionUrl,
 }: Omit<SolutionViewerModalProps, "open">) {
   const titleId = useId();
@@ -88,6 +92,11 @@ function SolutionViewerContent({
                 <MemberAvatar member={author} size="sm" />
                 <span className="font-medium">{author.name}</span>
               </div>
+              {!solved ? (
+                <span className="inline-flex items-center rounded-md border border-amber-500/30 bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-300">
+                  Tentativa (não resolvida)
+                </span>
+              ) : null}
             </div>
 
             <h2
@@ -108,7 +117,7 @@ function SolutionViewerContent({
                 <ExternalLink className="h-3 w-3" aria-hidden="true" />
               </a>
 
-              {solutionUrl ? (
+              {solved && solutionUrl ? (
                 <a
                   href={solutionUrl}
                   target="_blank"
@@ -136,6 +145,7 @@ function SolutionViewerContent({
         <div className="flex min-h-0 flex-1 flex-col p-4">
           <SolutionCodeBlock
             problemLogId={problemLogId}
+            solved={solved}
             maxHeightClass="max-h-[58vh]"
           />
         </div>
@@ -150,6 +160,7 @@ export interface SolutionLinksProps {
   problemUrl: string;
   platform: Platform;
   author: Pick<MemberSummary, "name" | "avatarColor">;
+  solved?: boolean;
   solutionUrl?: string | null;
   hasSolutionCode?: boolean;
   size?: "sm" | "xs";
@@ -162,15 +173,17 @@ export function SolutionLinks({
   problemUrl,
   platform,
   author,
+  solved = true,
   solutionUrl,
   hasSolutionCode = false,
   size = "sm",
 }: SolutionLinksProps) {
   const [viewerOpen, setViewerOpen] = useState(false);
 
+  const effectiveSolutionUrl = solved ? solutionUrl : null;
   const canViewCode = Boolean(hasSolutionCode && problemLogId);
 
-  if (!solutionUrl && !canViewCode) {
+  if (!effectiveSolutionUrl && !canViewCode) {
     return null;
   }
 
@@ -183,9 +196,9 @@ export function SolutionLinks({
   return (
     <>
       <div className="inline-flex flex-wrap items-center gap-1.5">
-        {solutionUrl ? (
+        {effectiveSolutionUrl ? (
           <a
-            href={solutionUrl}
+            href={effectiveSolutionUrl}
             target="_blank"
             rel="noopener noreferrer"
             className={cn(
@@ -203,12 +216,15 @@ export function SolutionLinks({
             type="button"
             onClick={() => setViewerOpen(true)}
             className={cn(
-              "inline-flex items-center rounded-md border border-indigo-500/30 bg-indigo-500/10 font-medium text-indigo-300 transition-colors hover:border-indigo-400/50 hover:bg-indigo-500/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500",
+              "inline-flex items-center rounded-md border font-medium transition-colors focus:outline-none focus-visible:ring-2",
+              solved
+                ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-300 hover:border-indigo-400/50 hover:bg-indigo-500/20 focus-visible:ring-indigo-500"
+                : "border-amber-500/30 bg-amber-500/10 text-amber-300 hover:border-amber-400/50 hover:bg-amber-500/20 focus-visible:ring-amber-500",
               pillSizeClass
             )}
           >
             <Code2 className={cn(iconSizeClass, "shrink-0")} aria-hidden="true" />
-            <span>Ver código</span>
+            <span>{solved ? "Ver código" : "Ver código (tentativa)"}</span>
           </button>
         ) : null}
       </div>
@@ -222,7 +238,8 @@ export function SolutionLinks({
           problemUrl={problemUrl}
           platform={platform}
           author={author}
-          solutionUrl={solutionUrl}
+          solved={solved}
+          solutionUrl={effectiveSolutionUrl}
         />
       ) : null}
     </>

@@ -53,9 +53,7 @@ export default async function PropostosPage({
   ]);
 
   const idsWithCode = await getLogIdsWithSolutionCode(
-    proposalsRaw
-      .map((p) => (p.resultingLog?.solved ? p.resultingLog.id : ""))
-      .filter(Boolean)
+    proposalsRaw.map((p) => p.resultingLog?.id ?? "").filter(Boolean)
   );
 
   const proposals: ProposedProblemItem[] = proposalsRaw.map((p) => ({
@@ -71,7 +69,7 @@ export default async function PropostosPage({
     resultingLogId: p.resultingLogId,
     solutionUrl: p.resultingLog?.solved ? p.resultingLog.solutionUrl : null,
     hasSolutionCode: Boolean(
-      p.resultingLog?.solved && idsWithCode.has(p.resultingLog.id)
+      p.resultingLog && idsWithCode.has(p.resultingLog.id)
     ),
     viewedAt: p.viewedAt ? p.viewedAt.toISOString() : null,
     createdAt: p.createdAt.toISOString(),

@@ -193,7 +193,7 @@ export default async function RevisaoPage({
       : initialLogsRaw;
 
   const idsWithCode = await getLogIdsWithSolutionCode(
-    reviewLogsRaw.filter((log) => log.solved).map((log) => log.id)
+    reviewLogsRaw.map((log) => log.id)
   );
 
   const problems: ReviewProblemItem[] = reviewLogsRaw.map((log) => {

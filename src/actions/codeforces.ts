@@ -1077,7 +1077,9 @@ export async function commitMemberCodeforcesSyncBatchAction(params: {
                 solutionUrl: item.cleanSolutionUrl ?? existing.solutionUrl,
                 ...(item.cleanSolutionCode !== null
                   ? { solutionCode: item.cleanSolutionCode }
-                  : {}),
+                  : !existing.solved
+                    ? { solutionCode: null }
+                    : {}),
                 externalId: existing.externalId ?? item.externalId,
                 externalRating: existing.externalRating ?? rating,
                 ...(cleanTopics.length > 0

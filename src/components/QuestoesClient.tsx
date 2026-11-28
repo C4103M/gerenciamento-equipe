@@ -661,8 +661,8 @@ export function QuestoesClient({
                             : "tentativas"}
                         </span>
 
-                        {problem.solved &&
-                        (problem.solutionUrl || problem.hasSolutionCode) ? (
+                        {(problem.solved && problem.solutionUrl) ||
+                        problem.hasSolutionCode ? (
                           <div className="relative z-20 inline-flex items-center">
                             <SolutionLinks
                               problemLogId={problem.id}
@@ -670,18 +670,25 @@ export function QuestoesClient({
                               problemUrl={problem.url}
                               platform={problem.platform}
                               author={problem.user}
-                              solutionUrl={problem.solutionUrl}
+                              solved={problem.solved}
+                              solutionUrl={
+                                problem.solved ? problem.solutionUrl : null
+                              }
                               hasSolutionCode={problem.hasSolutionCode}
                             />
                           </div>
-                        ) : problem.solved && isOwner ? (
+                        ) : isOwner ? (
                           <button
                             type="button"
                             onClick={() => openEditModal(problem)}
                             className="relative z-20 inline-flex items-center gap-1 rounded-md border border-dashed border-zinc-700 bg-zinc-950/60 px-2 py-0.5 text-[11px] font-medium text-zinc-400 transition-colors hover:border-indigo-500/50 hover:bg-indigo-500/10 hover:text-indigo-200"
                           >
                             <Plus className="h-3 w-3" aria-hidden="true" />
-                            <span>Adicionar resolução</span>
+                            <span>
+                              {problem.solved
+                                ? "Adicionar resolução"
+                                : "Adicionar código da tentativa"}
+                            </span>
                           </button>
                         ) : null}
                       </div>

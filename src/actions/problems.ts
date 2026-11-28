@@ -458,7 +458,6 @@ export async function getProblemSolutionCodeAction(
     where: { id: problemLogId },
     select: {
       teamId: true,
-      solved: true,
       solutionCode: true,
     },
   });
@@ -468,6 +467,6 @@ export async function getProblemSolutionCodeAction(
   }
 
   return {
-    solutionCode: log.solved ? log.solutionCode : null,
+    solutionCode: log.solutionCode,
   };
 }

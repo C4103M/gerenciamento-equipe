@@ -431,6 +431,9 @@ function ProblemFormContent({
 
     setIsSubmitting(true);
     try {
+      const effectiveSolutionMode: SolutionAttachMode = solved
+        ? solutionMode
+        : "code";
       const payload = {
         title,
         url,
@@ -439,12 +442,14 @@ function ProblemFormContent({
         solved,
         needsReview: solved ? needsReview : true,
         notes,
-        solutionMode,
-        allowAutoSolutionLink: !dismissedAutoLink,
+        solutionMode: effectiveSolutionMode,
+        allowAutoSolutionLink: solved && !dismissedAutoLink,
         solutionUrl:
-          solved && solutionMode === "link" ? solutionUrl || null : null,
+          solved && effectiveSolutionMode === "link"
+            ? solutionUrl || null
+            : null,
         solutionCode:
-          !solved || solutionMode === "link"
+          solved && effectiveSolutionMode === "link"
             ? null
             : solutionCodeLoaded
               ? solutionCode
@@ -840,27 +845,32 @@ function ProblemFormContent({
                 </label>
               )}
 
-              {solved ? (
-                <SolutionFieldsInput
-                  mode={solutionMode}
-                  onModeChange={(nextMode) => {
+              <SolutionFieldsInput
+                solved={solved}
+                mode={solved ? solutionMode : "code"}
+                onModeChange={(nextMode) => {
+                  userPickedSolutionModeRef.current = true;
+                  setSolutionMode(nextMode);
+                }}
+                problemUrl={url}
+                solutionUrl={solutionUrl}
+                onSolutionUrlChange={setSolutionUrl}
+                dismissedAutoLink={dismissedAutoLink}
+                onDismissAutoLinkChange={setDismissedAutoLink}
+                solutionCode={solutionCode}
+                onSolutionCodeChange={(nextCode) => {
+                  if (!solved && nextCode.trim().length > 0) {
                     userPickedSolutionModeRef.current = true;
-                    setSolutionMode(nextMode);
-                  }}
-                  problemUrl={url}
-                  solutionUrl={solutionUrl}
-                  onSolutionUrlChange={setSolutionUrl}
-                  dismissedAutoLink={dismissedAutoLink}
-                  onDismissAutoLinkChange={setDismissedAutoLink}
-                  solutionCode={solutionCode}
-                  onSolutionCodeChange={setSolutionCode}
-                  disabled={isSubmitting}
-                  isLoadingCode={isLoadingSolutionCode}
-                  deferAutoLookup={isLookingUp || isDebouncingLookup}
-                  externalLookupHint={cfLookupHint}
-                  codeInputId="problem-solution-code"
-                />
-              ) : null}
+                    setSolutionMode("code");
+                  }
+                  setSolutionCode(nextCode);
+                }}
+                disabled={isSubmitting}
+                isLoadingCode={isLoadingSolutionCode}
+                deferAutoLookup={!solved || isLookingUp || isDebouncingLookup}
+                externalLookupHint={cfLookupHint}
+                codeInputId="problem-solution-code"
+              />
             </div>
 
             {/* Notes */}

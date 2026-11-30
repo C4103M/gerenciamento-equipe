@@ -6,7 +6,6 @@ import {
 import { requireTeamMember } from "@/lib/auth";
 import { getCachedTeamMembers, getCachedTopics } from "@/lib/cache";
 import { prisma } from "@/lib/prisma";
-import { getLogIdsWithSolutionCode } from "@/lib/solutions";
 
 const PAGE_SIZE = 20;
 
@@ -84,6 +83,7 @@ export default async function RevisaoPage({
     solved: true,
     notes: true,
     solutionUrl: true,
+    hasSolutionCode: true,
     needsReview: true,
     reviewedAt: true,
     attemptCount: true,
@@ -118,38 +118,51 @@ export default async function RevisaoPage({
     },
   } as const;
 
+  const noExtraFilters = topic === "all" && q.length === 0;
+  const skipMyCount = scope === "mine" && noExtraFilters;
+  const skipTeamCount =
+    scope === "team" && initialMemberQuery === "all" && noExtraFilters;
+
   const [
     fetchedLogsRaw,
     fetchedFilteredCount,
-    myTotalCount,
-    teamTotalCount,
+    myTotalCountRaw,
+    teamTotalCountRaw,
     topics,
     teamMembers,
   ] = await Promise.all([
     prisma.problemLog.findMany({
       where: initialWhere,
+      relationLoadStrategy: "join",
       select: reviewSelect,
       orderBy: { createdAt: "asc" },
       take: PAGE_SIZE,
       skip: (requestedPage - 1) * PAGE_SIZE,
     }),
     prisma.problemLog.count({ where: initialWhere }),
-    prisma.problemLog.count({
-      where: {
-        needsReview: true,
-        teamId: currentUser.teamId,
-        userId: currentUser.id,
-      },
-    }),
-    prisma.problemLog.count({
-      where: {
-        needsReview: true,
-        teamId: currentUser.teamId,
-      },
-    }),
+    skipMyCount
+      ? Promise.resolve(null)
+      : prisma.problemLog.count({
+          where: {
+            needsReview: true,
+            teamId: currentUser.teamId,
+            userId: currentUser.id,
+          },
+        }),
+    skipTeamCount
+      ? Promise.resolve(null)
+      : prisma.problemLog.count({
+          where: {
+            needsReview: true,
+            teamId: currentUser.teamId,
+          },
+        }),
     getCachedTopics(),
     getCachedTeamMembers(currentUser.teamId),
   ]);
+
+  const myTotalCount = myTotalCountRaw ?? fetchedFilteredCount;
+  const teamTotalCount = teamTotalCountRaw ?? fetchedFilteredCount;
 
   const validMemberId =
     scope === "team" &&
@@ -169,6 +182,7 @@ export default async function RevisaoPage({
     ? await Promise.all([
         prisma.problemLog.findMany({
           where: effectiveWhere,
+          relationLoadStrategy: "join",
           select: reviewSelect,
           orderBy: { createdAt: "asc" },
           take: PAGE_SIZE,
@@ -185,16 +199,13 @@ export default async function RevisaoPage({
     requestedPage > totalPages && filteredCount > 0
       ? await prisma.problemLog.findMany({
           where: effectiveWhere,
+          relationLoadStrategy: "join",
           select: reviewSelect,
           orderBy: { createdAt: "asc" },
           take: PAGE_SIZE,
           skip: (currentPage - 1) * PAGE_SIZE,
         })
       : initialLogsRaw;
-
-  const idsWithCode = await getLogIdsWithSolutionCode(
-    reviewLogsRaw.map((log) => log.id)
-  );
 
   const problems: ReviewProblemItem[] = reviewLogsRaw.map((log) => {
     const externalProposal = log.fromProposals.find(
@@ -210,7 +221,7 @@ export default async function RevisaoPage({
       solved: log.solved,
       notes: log.notes,
       solutionUrl: log.solutionUrl,
-      hasSolutionCode: idsWithCode.has(log.id),
+      hasSolutionCode: log.hasSolutionCode,
       needsReview: log.needsReview,
       reviewedAt: log.reviewedAt ? log.reviewedAt.toISOString() : null,
       attemptCount: log.attemptCount,

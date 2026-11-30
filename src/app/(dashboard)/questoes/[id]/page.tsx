@@ -1,6 +1,7 @@
 import type { Prisma } from "@prisma/client";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import {
   type OverviewLogItem,
   type OverviewProposalItem,
@@ -12,7 +13,6 @@ import { getCachedTeamMembers, getCachedTopics } from "@/lib/cache";
 import { parseCodeforcesRef } from "@/lib/codeforces";
 import { parseLeetCodeRef } from "@/lib/leetcode";
 import { prisma } from "@/lib/prisma";
-import { getLogIdsWithSolutionCode } from "@/lib/solutions";
 import type { TopicItem } from "@/types";
 
 const MEMBER_SELECT = {
@@ -45,6 +45,7 @@ const OVERVIEW_LOG_SELECT = {
   solved: true,
   notes: true,
   solutionUrl: true,
+  hasSolutionCode: true,
   needsReview: true,
   reviewedAt: true,
   attemptCount: true,
@@ -57,6 +58,40 @@ const OVERVIEW_LOG_SELECT = {
   },
 } as const;
 
+const getAnchorProblem = cache(async (id: string, teamId: string) => {
+  const anchorLog = await prisma.problemLog.findFirst({
+    where: { id, teamId },
+    select: {
+      id: true,
+      title: true,
+      url: true,
+      platform: true,
+      externalId: true,
+      externalRating: true,
+      topics: { select: TOPIC_SELECT, orderBy: { name: "asc" } },
+    },
+  });
+
+  if (anchorLog) {
+    return { anchorLog, anchorProposal: null };
+  }
+
+  const anchorProposal = await prisma.proposedProblem.findFirst({
+    where: { id, teamId },
+    select: {
+      id: true,
+      title: true,
+      url: true,
+      platform: true,
+      externalId: true,
+      resultingLogId: true,
+      topics: { select: TOPIC_SELECT, orderBy: { name: "asc" } },
+    },
+  });
+
+  return { anchorLog: null, anchorProposal };
+});
+
 export async function generateMetadata({
   params,
 }: {
@@ -67,18 +102,8 @@ export async function generateMetadata({
     return { title: "Questão — Nunca Foi ICPC" };
   }
 
-  const [log, proposal] = await Promise.all([
-    prisma.problemLog.findFirst({
-      where: { id, teamId: user.teamId },
-      select: { title: true },
-    }),
-    prisma.proposedProblem.findFirst({
-      where: { id, teamId: user.teamId },
-      select: { title: true },
-    }),
-  ]);
-
-  const title = log?.title ?? proposal?.title;
+  const { anchorLog, anchorProposal } = await getAnchorProblem(id, user.teamId);
+  const title = anchorLog?.title ?? anchorProposal?.title;
   return {
     title: title ? `${title} — Nunca Foi ICPC` : "Questão — Nunca Foi ICPC",
   };
@@ -94,33 +119,10 @@ export default async function ProblemOverviewPage({
     requireTeamMember(),
   ]);
 
-  const anchorLog = await prisma.problemLog.findFirst({
-    where: { id, teamId: currentUser.teamId },
-    select: {
-      id: true,
-      title: true,
-      url: true,
-      platform: true,
-      externalId: true,
-      externalRating: true,
-      topics: { select: TOPIC_SELECT, orderBy: { name: "asc" } },
-    },
-  });
-
-  const anchorProposal = !anchorLog
-    ? await prisma.proposedProblem.findFirst({
-        where: { id, teamId: currentUser.teamId },
-        select: {
-          id: true,
-          title: true,
-          url: true,
-          platform: true,
-          externalId: true,
-          resultingLogId: true,
-          topics: { select: TOPIC_SELECT, orderBy: { name: "asc" } },
-        },
-      })
-    : null;
+  const { anchorLog, anchorProposal } = await getAnchorProblem(
+    id,
+    currentUser.teamId
+  );
 
   const anchor = anchorLog ?? anchorProposal;
   if (!anchor) {
@@ -165,6 +167,7 @@ export default async function ProblemOverviewPage({
         teamId: currentUser.teamId,
         OR: logOrConditions,
       },
+      relationLoadStrategy: "join",
       select: OVERVIEW_LOG_SELECT,
       orderBy: [{ solved: "desc" }, { createdAt: "desc" }],
     }),
@@ -193,7 +196,21 @@ export default async function ProblemOverviewPage({
       teamId: currentUser.teamId,
       OR: proposalOrConditions,
     },
-    include: {
+    relationLoadStrategy: "join",
+    select: {
+      id: true,
+      proposerId: true,
+      assigneeId: true,
+      title: true,
+      url: true,
+      platform: true,
+      suggestedDifficulty: true,
+      message: true,
+      status: true,
+      resultingLogId: true,
+      viewedAt: true,
+      createdAt: true,
+      updatedAt: true,
       proposer: { select: MEMBER_SELECT },
       assignee: { select: MEMBER_SELECT },
       topics: { select: TOPIC_SELECT, orderBy: { name: "asc" } },
@@ -202,16 +219,12 @@ export default async function ProblemOverviewPage({
           id: true,
           solved: true,
           solutionUrl: true,
+          hasSolutionCode: true,
         },
       },
     },
     orderBy: { createdAt: "desc" },
   });
-
-  const idsWithCode = await getLogIdsWithSolutionCode([
-    ...matchedLogsRaw.map((log) => log.id),
-    ...proposalsRaw.map((p) => p.resultingLog?.id ?? "").filter(Boolean),
-  ]);
 
   const logs: OverviewLogItem[] = matchedLogsRaw.map((log) => ({
     id: log.id,
@@ -225,7 +238,7 @@ export default async function ProblemOverviewPage({
     solved: log.solved,
     notes: log.notes,
     solutionUrl: log.solutionUrl,
-    hasSolutionCode: idsWithCode.has(log.id),
+    hasSolutionCode: log.hasSolutionCode,
     needsReview: log.needsReview,
     reviewedAt: log.reviewedAt ? log.reviewedAt.toISOString() : null,
     attemptCount: log.attemptCount,
@@ -255,9 +268,7 @@ export default async function ProblemOverviewPage({
     status: p.status,
     resultingLogId: p.resultingLogId,
     solutionUrl: p.resultingLog?.solved ? p.resultingLog.solutionUrl : null,
-    hasSolutionCode: Boolean(
-      p.resultingLog && idsWithCode.has(p.resultingLog.id)
-    ),
+    hasSolutionCode: Boolean(p.resultingLog?.hasSolutionCode),
     viewedAt: p.viewedAt ? p.viewedAt.toISOString() : null,
     createdAt: p.createdAt.toISOString(),
     updatedAt: p.updatedAt.toISOString(),

@@ -11,7 +11,6 @@ import {
   Users,
   X,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { lookupCodeforcesProblemAction } from "@/actions/codeforces";
 import { lookupLeetCodeProblemAction } from "@/actions/leetcode";
@@ -98,8 +97,6 @@ function ProposeProblemContent({
   defaultSelfOnly = false,
   defaultAssigneeIds,
 }: Omit<ProposeProblemModalProps, "open">) {
-  const router = useRouter();
-
   const [assigneeIds, setAssigneeIds] = useState<string[]>(() => {
     if (defaultSelfOnly && currentUser) return [currentUser.id];
     if (defaultAssigneeIds && defaultAssigneeIds.length > 0) {
@@ -181,7 +178,9 @@ function ProposeProblemContent({
 
     try {
       if (parsedCf) {
-        const result = await lookupCodeforcesProblemAction(rawInput);
+        const result = await lookupCodeforcesProblemAction(rawInput, {
+          includeUserSubmission: false,
+        });
         if (lookupSeqRef.current !== seq) return;
 
         if (result.error || !result.data) {
@@ -367,7 +366,6 @@ function ProposeProblemContent({
         return;
       }
 
-      router.refresh();
       onClose();
     } catch {
       setError("Não foi possível enviar a proposta. Tente novamente.");

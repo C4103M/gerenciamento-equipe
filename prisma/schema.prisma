@@ -1,5 +1,6 @@
 generator client {
-  provider = "prisma-client-js"
+  provider        = "prisma-client-js"
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {
@@ -80,6 +81,7 @@ model User {
   verificationTokens VerificationToken[]
 
   @@index([teamId])
+  @@index([teamId, createdAt])
 }
 
 model VerificationToken {
@@ -93,7 +95,7 @@ model VerificationToken {
   createdAt DateTime  @default(now())
 
   @@index([userId])
-  @@index([token])
+  @@index([userId, usedAt, createdAt(sort: Desc)])
 }
 
 model Topic {
@@ -124,6 +126,7 @@ model ProblemLog {
   notes               String?           @db.Text
   solutionUrl         String?
   solutionCode        String?           @db.Text
+  hasSolutionCode     Boolean           @default(false)
   needsReview         Boolean           @default(false)
   reviewedAt          DateTime?
   attemptCount        Int               @default(1)
@@ -133,10 +136,13 @@ model ProblemLog {
   topics              Topic[]           @relation("ProblemLogTopics")
   fromProposals       ProposedProblem[] @relation("ProposalResultLog")
 
-  @@index([teamId])
-  @@index([userId])
   @@index([needsReview])
+  @@index([teamId, externalId])
+  @@index([teamId, url])
   @@index([teamId, userId, externalId])
+  @@index([teamId, userId, createdAt(sort: Desc)])
+  @@index([teamId, solved, createdAt(sort: Desc)])
+  @@index([teamId, platform, createdAt(sort: Desc)])
   @@index([teamId, createdAt])
   @@index([teamId, reviewedAt])
   @@index([teamId, needsReview, createdAt])
@@ -168,6 +174,12 @@ model ProposedProblem {
   notifications       Notification[]
 
   @@index([teamId])
+  @@index([teamId, createdAt(sort: Desc)])
+  @@index([teamId, status])
+  @@index([teamId, assigneeId, status])
+  @@index([teamId, externalId])
+  @@index([teamId, url])
+  @@index([resultingLogId])
   @@index([assigneeId, status])
   @@index([assigneeId, externalId, status])
   @@index([proposerId])
@@ -189,4 +201,5 @@ model Notification {
 
   @@index([userId, read])
   @@index([userId, createdAt(sort: Desc)])
+  @@index([proposedProblemId])
 }

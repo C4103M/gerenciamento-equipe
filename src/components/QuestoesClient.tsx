@@ -231,7 +231,6 @@ export function QuestoesClient({
         setActionError(result.error);
         return;
       }
-      router.refresh();
     } catch {
       setActionError("Não foi possível atualizar o status de revisão.");
     } finally {
@@ -250,7 +249,6 @@ export function QuestoesClient({
         return;
       }
       setConfirmDeleteId(null);
-      router.refresh();
     } catch {
       setActionError("Não foi possível excluir a questão.");
     } finally {
@@ -565,6 +563,7 @@ export function QuestoesClient({
                 >
                   <Link
                     href={`/questoes/${problem.id}`}
+                    prefetch={false}
                     aria-label={`Abrir overview de ${problem.title}`}
                     className="absolute inset-0 z-10 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
                   />

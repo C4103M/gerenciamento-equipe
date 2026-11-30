@@ -25,15 +25,19 @@ import {
 } from "@/components/DashboardMemberGrid";
 import { SolutionLinks } from "@/components/SolutionViewerModal";
 import { requireTeamMember } from "@/lib/auth";
-import { getCachedTeamMembers, getCachedTopics } from "@/lib/cache";
+import {
+  getCachedTeamMembers,
+  getCachedTeamProblemStats,
+  getCachedTopics,
+} from "@/lib/cache";
 import { buildDashboardHref, buildQuestoesHref } from "@/lib/dashboard";
 import {
   buildPrismaProblemPeriodWhere,
   formatPeriodLabel,
+  getPeriodDateBounds,
   parsePeriodSearchParams,
 } from "@/lib/period";
 import { prisma } from "@/lib/prisma";
-import { getLogIdsWithSolutionCode } from "@/lib/solutions";
 import { formatRelativeDate } from "@/lib/utils";
 import type { MemberSummary, TopicItem } from "@/types";
 
@@ -48,6 +52,7 @@ const LATEST_LOG_SELECT = {
   needsReview: true,
   attemptCount: true,
   solutionUrl: true,
+  hasSolutionCode: true,
   createdAt: true,
   user: {
     select: {
@@ -85,6 +90,7 @@ export default async function DashboardPage({
   ]);
 
   const periodFilter = parsePeriodSearchParams(resolvedParams);
+  const periodBounds = getPeriodDateBounds(periodFilter);
   const periodWhere = buildPrismaProblemPeriodWhere(periodFilter);
   const isPeriodFiltered = periodFilter.preset !== "all";
   const periodLabel = formatPeriodLabel(periodFilter);
@@ -93,24 +99,13 @@ export default async function DashboardPage({
   const [
     teamMembers,
     serializedTopics,
-    logsSummary,
+    teamStats,
     initialLatestLogs,
     initialOpenProposalsCount,
   ] = await Promise.all([
     getCachedTeamMembers(currentUser.teamId),
     getCachedTopics(),
-    prisma.problemLog.findMany({
-      where: { teamId: currentUser.teamId, ...periodWhere },
-      select: {
-        userId: true,
-        solved: true,
-        needsReview: true,
-        attemptCount: true,
-        topics: {
-          select: { id: true },
-        },
-      },
-    }),
+    getCachedTeamProblemStats(currentUser.teamId, periodBounds),
     prisma.problemLog.findMany({
       where: {
         teamId: currentUser.teamId,
@@ -119,6 +114,7 @@ export default async function DashboardPage({
       },
       orderBy: { createdAt: "desc" },
       take: 8,
+      relationLoadStrategy: "join",
       select: LATEST_LOG_SELECT,
     }),
     prisma.proposedProblem.count({
@@ -141,6 +137,7 @@ export default async function DashboardPage({
             where: { teamId: currentUser.teamId, ...periodWhere },
             orderBy: { createdAt: "desc" },
             take: 8,
+            relationLoadStrategy: "join",
             select: LATEST_LOG_SELECT,
           }),
           prisma.proposedProblem.count({
@@ -151,10 +148,6 @@ export default async function DashboardPage({
           }),
         ])
       : [initialLatestLogs, initialOpenProposalsCount];
-
-  const latestLogIdsWithCode = await getLogIdsWithSolutionCode(
-    latestLogs.map((log) => log.id)
-  );
 
   const topicsById = new Map<string, TopicItem>(
     serializedTopics.map((topic) => [topic.id, topic])
@@ -181,49 +174,39 @@ export default async function DashboardPage({
   let scopedActiveReviewCount = 0;
   let scopedTotalAttempts = 0;
 
-  for (const log of logsSummary) {
-    let mStats = memberStatsMap.get(log.userId);
-    if (!mStats) {
-      mStats = {
-        totalLogs: 0,
-        solvedCount: 0,
-        reviewCount: 0,
-        totalAttempts: 0,
-        topicCounts: new Map<string, number>(),
-      };
-      memberStatsMap.set(log.userId, mStats);
+  for (const row of teamStats.memberStats) {
+    memberStatsMap.set(row.userId, {
+      totalLogs: row.totalLogs,
+      solvedCount: row.solvedCount,
+      reviewCount: row.reviewCount,
+      totalAttempts: row.totalAttempts,
+      topicCounts: new Map<string, number>(),
+    });
+
+    if (!selectedMember || row.userId === selectedMember.id) {
+      scopedTotalLogsCount += row.totalLogs;
+      scopedSolvedCount += row.solvedCount;
+      scopedActiveReviewCount += row.reviewCount;
+      scopedTotalAttempts += row.totalAttempts;
+    }
+  }
+
+  for (const row of teamStats.topicStats) {
+    const mStats = memberStatsMap.get(row.userId);
+    if (mStats) {
+      mStats.topicCounts.set(row.topicId, row.totalCount);
     }
 
-    mStats.totalLogs += 1;
-    if (log.solved) mStats.solvedCount += 1;
-    if (log.needsReview) mStats.reviewCount += 1;
-    mStats.totalAttempts += log.attemptCount;
-
-    const matchesScope = !selectedMember || log.userId === selectedMember.id;
-    if (matchesScope) {
-      scopedTotalLogsCount += 1;
-      if (log.solved) scopedSolvedCount += 1;
-      if (log.needsReview) scopedActiveReviewCount += 1;
-      scopedTotalAttempts += log.attemptCount;
-    }
-
-    for (const topicRef of log.topics) {
-      mStats.topicCounts.set(
-        topicRef.id,
-        (mStats.topicCounts.get(topicRef.id) ?? 0) + 1
-      );
-
-      if (matchesScope) {
-        const tStats = topicStatsMap.get(topicRef.id);
-        if (tStats) {
-          tStats.totalCount += 1;
-          if (log.solved) tStats.solvedCount += 1;
-        } else {
-          topicStatsMap.set(topicRef.id, {
-            totalCount: 1,
-            solvedCount: log.solved ? 1 : 0,
-          });
-        }
+    if (!selectedMember || row.userId === selectedMember.id) {
+      const tStats = topicStatsMap.get(row.topicId);
+      if (tStats) {
+        tStats.totalCount += row.totalCount;
+        tStats.solvedCount += row.solvedCount;
+      } else {
+        topicStatsMap.set(row.topicId, {
+          totalCount: row.totalCount,
+          solvedCount: row.solvedCount,
+        });
       }
     }
   }
@@ -391,6 +374,7 @@ export default async function DashboardPage({
                   <span>Membro: {selectedMember.name}</span>
                   <Link
                     href={buildDashboardHref(periodFilter, null)}
+                    prefetch={false}
                     scroll={false}
                     className="text-indigo-300 underline hover:text-white"
                   >
@@ -407,6 +391,7 @@ export default async function DashboardPage({
                       { preset: "all" },
                       selectedMember?.id
                     )}
+                    prefetch={false}
                     scroll={false}
                     className="text-indigo-300 underline hover:text-white"
                   >
@@ -438,6 +423,7 @@ export default async function DashboardPage({
       >
         <Link
           href={solvedCardHref}
+          prefetch={false}
           className="group rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 transition-colors hover:border-emerald-500/40 hover:bg-zinc-900"
         >
           <div className="flex items-center justify-between gap-2">
@@ -469,6 +455,7 @@ export default async function DashboardPage({
 
         <Link
           href={reviewCardHref}
+          prefetch={false}
           className="group rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 transition-colors hover:border-amber-500/40 hover:bg-zinc-900"
         >
           <div className="flex items-center justify-between gap-2">
@@ -494,6 +481,7 @@ export default async function DashboardPage({
 
         <Link
           href={proposalsCardHref}
+          prefetch={false}
           className="group rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 transition-colors hover:border-indigo-500/40 hover:bg-zinc-900"
         >
           <div className="flex items-center justify-between gap-2">
@@ -658,6 +646,7 @@ export default async function DashboardPage({
                     topicId: topic.id,
                     period: periodFilter,
                   })}
+                  prefetch={false}
                   className="block space-y-1.5 rounded-xl border border-zinc-800 bg-zinc-950/70 px-3.5 py-2.5 transition-colors hover:border-zinc-700 hover:bg-zinc-900/80"
                 >
                   {innerContent}
@@ -686,6 +675,7 @@ export default async function DashboardPage({
             </div>
             <Link
               href={allLogsHref}
+              prefetch={false}
               className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-indigo-400 transition-colors hover:text-indigo-300"
             >
               <span>Ver todas</span>
@@ -702,6 +692,7 @@ export default async function DashboardPage({
                 >
                   <Link
                     href={`/questoes/${log.id}`}
+                    prefetch={false}
                     aria-label={`Abrir overview de ${log.title}`}
                     className="absolute inset-0 z-10 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
                   />
@@ -761,7 +752,7 @@ export default async function DashboardPage({
                       ) : null}
 
                       {(log.solved && log.solutionUrl) ||
-                      latestLogIdsWithCode.has(log.id) ? (
+                      log.hasSolutionCode ? (
                         <div className="relative z-20 w-fit">
                           <SolutionLinks
                             size="xs"
@@ -772,7 +763,7 @@ export default async function DashboardPage({
                             author={log.user}
                             solved={log.solved}
                             solutionUrl={log.solved ? log.solutionUrl : null}
-                            hasSolutionCode={latestLogIdsWithCode.has(log.id)}
+                            hasSolutionCode={log.hasSolutionCode}
                           />
                         </div>
                       ) : null}
@@ -826,6 +817,7 @@ export default async function DashboardPage({
               {isPeriodFiltered ? (
                 <Link
                   href={buildDashboardHref({ preset: "all" }, selectedMember?.id)}
+                  prefetch={false}
                   scroll={false}
                   className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-indigo-500/50 hover:bg-zinc-800 hover:text-white"
                 >

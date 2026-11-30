@@ -12,27 +12,11 @@ import {
 } from "@/lib/url";
 import type { SolutionAttachMode } from "@/types";
 
-/**
- * Returns the subset of `ProblemLog` IDs that have non-null pasted `solutionCode`,
- * avoiding transferring full source code payloads on list views.
- */
-export async function getLogIdsWithSolutionCode(
-  logIds: string[]
-): Promise<Set<string>> {
-  const uniqueIds = Array.from(new Set(logIds)).filter(Boolean);
-  if (uniqueIds.length === 0) {
-    return new Set();
-  }
-
-  const rows = await prisma.problemLog.findMany({
-    where: {
-      id: { in: uniqueIds },
-      solutionCode: { not: null },
-    },
-    select: { id: true },
-  });
-
-  return new Set(rows.map((r) => r.id));
+export interface DeferredCfAutoResolve {
+  handle: string;
+  contestId: number;
+  index: string;
+  groupCode: string | null;
 }
 
 /**
@@ -49,11 +33,13 @@ export async function resolveSubmittedSolution(params: {
   solutionUrl?: string | null;
   solutionCode?: string | null;
   allowAutoResolve?: boolean;
+  deferAutoResolve?: boolean;
 }): Promise<{
   error?: string;
   solutionUrl: string | null;
   solutionCode: string | null;
   updateSolutionCode: boolean;
+  deferredCfAutoResolve?: DeferredCfAutoResolve;
 }> {
   if (!params.solved) {
     if (params.solutionCode === undefined) {
@@ -161,6 +147,20 @@ export async function resolveSubmittedSolution(params: {
       params.problemUrl,
       cfRef.contestId
     );
+    if (params.deferAutoResolve) {
+      return {
+        solutionUrl: null,
+        solutionCode: null,
+        updateSolutionCode: true,
+        deferredCfAutoResolve: {
+          handle: params.userCfHandle.trim(),
+          contestId: cfRef.contestId,
+          index: cfRef.index,
+          groupCode,
+        },
+      };
+    }
+
     const lookup = await fetchUserCodeforcesAcceptedSubmission(
       params.userCfHandle,
       cfRef.contestId,
@@ -180,4 +180,35 @@ export async function resolveSubmittedSolution(params: {
     solutionCode: null,
     updateSolutionCode: true,
   };
+}
+
+/**
+ * Fetches the user's latest accepted Codeforces submission in the background and
+ * backfills `solutionUrl` on `ProblemLog` when no manual solution was attached.
+ */
+export async function backfillCodeforcesSolutionUrl(
+  logId: string,
+  deferred: DeferredCfAutoResolve
+): Promise<void> {
+  try {
+    const lookup = await fetchUserCodeforcesAcceptedSubmission(
+      deferred.handle,
+      deferred.contestId,
+      deferred.index,
+      { groupCode: deferred.groupCode, timeoutMs: 5_000 }
+    );
+    if (!lookup.solutionUrl) return;
+
+    await prisma.problemLog.updateMany({
+      where: {
+        id: logId,
+        solved: true,
+        solutionUrl: null,
+        solutionCode: null,
+      },
+      data: { solutionUrl: lookup.solutionUrl },
+    });
+  } catch {
+    // Non-blocking background backfill; keep saved log intact on CF API failures.
+  }
 }

@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { prisma } from "@/lib/prisma";
+import { getCachedUserProfile } from "@/lib/cache";
 import {
   SESSION_COOKIE_NAME,
   signSessionToken,
@@ -37,32 +37,13 @@ export const getCurrentUser = cache(async () => {
   const session = await getSession();
   if (!session) return null;
 
-  const user = await prisma.user.findUnique({
-    where: { id: session.userId },
-    select: {
-      id: true,
-      name: true,
-      email: true,
-      role: true,
-      teamId: true,
-      cfHandle: true,
-      lcHandle: true,
-      avatarColor: true,
-      createdAt: true,
-      team: {
-        select: {
-          id: true,
-          name: true,
-          slug: true,
-          inviteCode: true,
-          description: true,
-          maxMembers: true,
-        },
-      },
-    },
-  });
+  const cached = await getCachedUserProfile(session.userId, session.teamId);
+  if (!cached) return null;
 
-  return user;
+  return {
+    ...cached,
+    createdAt: new Date(cached.createdAt),
+  };
 });
 
 export async function requireUser() {

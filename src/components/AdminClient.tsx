@@ -269,7 +269,6 @@ export function AdminClient({
           return;
         }
         handleVerificationFeedback(res, user.email, { isResend: true });
-        router.refresh();
       } catch {
         setFeedback({
           type: "error",
@@ -302,7 +301,6 @@ export function AdminClient({
         if (options?.redirectHome) {
           router.push("/");
         }
-        router.refresh();
       } catch {
         setFeedback({
           type: "error",
@@ -329,7 +327,6 @@ export function AdminClient({
           type: "success",
           message: `Equipe "${team.name}" excluída com sucesso.`,
         });
-        router.refresh();
       } catch {
         setFeedback({
           type: "error",
@@ -360,7 +357,6 @@ export function AdminClient({
               ? `${user.name} promovido(a) a Administrador Global.`
               : `${user.name} alterado(a) para Membro.`,
         });
-        router.refresh();
       } catch {
         setFeedback({
           type: "error",
@@ -1187,7 +1183,6 @@ export function AdminClient({
           onSuccess={(message) => {
             setTeamModalOpen(false);
             setFeedback({ type: "success", message });
-            router.refresh();
           }}
         />
       ) : null}
@@ -1203,7 +1198,6 @@ export function AdminClient({
           onSuccess={(res, submittedEmail) => {
             setMemberModalOpen(false);
             handleVerificationFeedback(res, submittedEmail, { isResend: false });
-            router.refresh();
           }}
         />
       ) : null}

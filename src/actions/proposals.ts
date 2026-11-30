@@ -2,6 +2,7 @@
 
 import type { Difficulty, Prisma, ProposalStatus } from "@prisma/client";
 import { revalidatePath, updateTag } from "next/cache";
+import { after } from "next/server";
 import { requireTeamMember } from "@/lib/auth";
 import { CACHE_TAGS } from "@/lib/cache";
 import { parseCodeforcesRef } from "@/lib/codeforces";
@@ -15,7 +16,10 @@ import {
   resolveCanonicalExternalId,
   syncMatchingProposalsForLog,
 } from "@/lib/proposal-sync";
-import { resolveSubmittedSolution } from "@/lib/solutions";
+import {
+  backfillCodeforcesSolutionUrl,
+  resolveSubmittedSolution,
+} from "@/lib/solutions";
 import { sanitizeHttpUrl } from "@/lib/url";
 import type { SolutionAttachMode } from "@/types";
 
@@ -236,6 +240,7 @@ export async function updateProposalStatusAction(
           solutionCode: params.solutionCode,
           allowAutoResolve:
             nextStatus === "FEITO" ? params.allowAutoSolutionLink : false,
+          deferAutoResolve: nextStatus === "FEITO",
         })
       : null;
 
@@ -271,7 +276,7 @@ export async function updateProposalStatusAction(
       reviewedAt: Date | null;
       attemptCount: number;
       solutionUrl: string | null;
-      solutionCode: string | null;
+      hasSolutionCode: boolean;
     };
 
     let existingLog: ExistingLogForProposal | null = null;
@@ -287,7 +292,7 @@ export async function updateProposalStatusAction(
           reviewedAt: true,
           attemptCount: true,
           solutionUrl: true,
-          solutionCode: true,
+          hasSolutionCode: true,
         },
       });
       if (!existingLog) {
@@ -321,7 +326,7 @@ export async function updateProposalStatusAction(
             reviewedAt: true,
             attemptCount: true,
             solutionUrl: true,
-            solutionCode: true,
+            hasSolutionCode: true,
           },
           orderBy: [{ solved: "desc" }, { updatedAt: "desc" }],
         });
@@ -352,7 +357,7 @@ export async function updateProposalStatusAction(
       const preserveExistingSolution = solved
         ? existingLog.solved && !hasNewSolution
         : !existingLog.solved &&
-          Boolean(existingLog.solutionCode) &&
+          existingLog.hasSolutionCode &&
           !resolvedSolution?.solutionCode;
 
       const nextAttemptCount =
@@ -382,12 +387,16 @@ export async function updateProposalStatusAction(
               ? {
                   solutionUrl: resolvedSolution.solutionUrl,
                   ...(resolvedSolution.updateSolutionCode
-                    ? { solutionCode: resolvedSolution.solutionCode }
+                    ? {
+                        solutionCode: resolvedSolution.solutionCode,
+                        hasSolutionCode: Boolean(resolvedSolution.solutionCode),
+                      }
                     : {}),
                 }
               : {
                   solutionUrl: null,
                   solutionCode: resolvedSolution?.solutionCode ?? null,
+                  hasSolutionCode: Boolean(resolvedSolution?.solutionCode),
                 }),
         },
       });
@@ -411,6 +420,7 @@ export async function updateProposalStatusAction(
               : `Questão proposta por ${proposal.proposer.name}.`),
           solutionUrl: solved ? (resolvedSolution?.solutionUrl ?? null) : null,
           solutionCode: resolvedSolution?.solutionCode ?? null,
+          hasSolutionCode: Boolean(resolvedSolution?.solutionCode),
           topics: {
             connect: topicIds,
           },
@@ -463,6 +473,14 @@ export async function updateProposalStatusAction(
   revalidatePath("/propostos");
   revalidatePath("/notificacoes");
   revalidatePath("/membros");
+
+  const deferredCf = resolvedSolution?.deferredCfAutoResolve;
+  if (deferredCf && resultingLogId) {
+    const targetLogId = resultingLogId;
+    after(async () => {
+      await backfillCodeforcesSolutionUrl(targetLogId, deferredCf);
+    });
+  }
 
   return {};
 }

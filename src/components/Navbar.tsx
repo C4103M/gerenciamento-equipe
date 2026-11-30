@@ -189,6 +189,7 @@ export function Navbar({
             <div key={item.href}>
               <Link
                 href={item.href}
+                prefetch={false}
                 onClick={onNavigate}
                 className={cn(
                   "group flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors",
@@ -235,6 +236,7 @@ export function Navbar({
         <div className="flex items-center justify-between gap-2 rounded-lg bg-zinc-900/70 px-2.5 py-2">
           <Link
             href={profileHref}
+            prefetch={false}
             onClick={() => setMobileMenuOpen(false)}
             className="flex min-w-0 items-center gap-2.5 hover:opacity-90"
           >
@@ -269,6 +271,7 @@ export function Navbar({
     return (
       <Link
         href={homeHref}
+        prefetch={false}
         onClick={onNavigate}
         className="flex min-w-0 items-center gap-2.5"
       >
@@ -347,6 +350,7 @@ export function Navbar({
               </button>
               <Link
                 href={homeHref}
+                prefetch={false}
                 className="flex min-w-0 items-center gap-2 lg:hidden"
               >
                 <IcpcBalloonsMark size="sm" />
@@ -458,6 +462,7 @@ export function Navbar({
                   <div className="border-t border-zinc-800 bg-zinc-950/60 px-4 py-2.5 text-center">
                     <Link
                       href="/notificacoes"
+                      prefetch={false}
                       onClick={() => setNotifOpen(false)}
                       className="text-xs font-medium text-indigo-400 transition hover:text-indigo-300"
                     >
@@ -471,6 +476,7 @@ export function Navbar({
             {/* User summary + Logout */}
             <Link
               href={profileHref}
+              prefetch={false}
               title="Meu Perfil — Editar dados e senha"
               className="inline-flex items-center gap-2 rounded-lg border border-zinc-800/80 bg-zinc-900/70 px-2.5 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-indigo-500/40 hover:bg-zinc-800"
             >

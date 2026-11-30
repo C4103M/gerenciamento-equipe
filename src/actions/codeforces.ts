@@ -199,7 +199,10 @@ function logPriority(log: {
   return 1;
 }
 
-export async function lookupCodeforcesProblemAction(rawInput: string): Promise<{
+export async function lookupCodeforcesProblemAction(
+  rawInput: string,
+  options?: { includeUserSubmission?: boolean }
+): Promise<{
   data?: CodeforcesLookupResult;
   error?: string;
 }> {
@@ -236,7 +239,7 @@ export async function lookupCodeforcesProblemAction(rawInput: string): Promise<{
   let userSolutionUrl: string | null = null;
   let solutionLookupError: string | null = null;
 
-  if (cfHandle) {
+  if (options?.includeUserSubmission !== false && cfHandle) {
     const groupCode = extractCodeforcesGroupCode(rawInput, problem.contestId);
     const submissionRes = await fetchUserCodeforcesAcceptedSubmission(
       cfHandle,
@@ -885,6 +888,14 @@ export async function commitMemberCodeforcesSyncBatchAction(params: {
     }
 
     const updatedProposalIds = new Set<string>();
+    const pendingStatusNotifications: Array<{
+      proposerId: string;
+      proposerEmail: string;
+      assigneeName: string;
+      problemTitle: string;
+      status: "FEITO" | "TENTOU";
+      proposedProblemId: string;
+    }> = [];
 
     const syncMatchingProposals = async (
       externalId: string,
@@ -928,38 +939,54 @@ export async function commitMemberCodeforcesSyncBatchAction(params: {
       if (proposalsToCommit.length === 0) return;
 
       const now = new Date();
-      await Promise.all(
-        proposalsToCommit.map((proposal) =>
-          prisma.proposedProblem.update({
-            where: { id: proposal.id },
+      const idsWithoutViewedAt = proposalsToCommit
+        .filter((proposal) => proposal.viewedAt === null)
+        .map((proposal) => proposal.id);
+      const idsWithViewedAt = proposalsToCommit
+        .filter((proposal) => proposal.viewedAt !== null)
+        .map((proposal) => proposal.id);
+
+      const updateOps: Array<Promise<unknown>> = [];
+      if (idsWithoutViewedAt.length > 0) {
+        updateOps.push(
+          prisma.proposedProblem.updateMany({
+            where: { id: { in: idsWithoutViewedAt } },
             data: {
               status: targetStatus,
               resultingLogId,
-              viewedAt: proposal.viewedAt ?? now,
+              viewedAt: now,
             },
           })
-        )
-      );
+        );
+      }
+      if (idsWithViewedAt.length > 0) {
+        updateOps.push(
+          prisma.proposedProblem.updateMany({
+            where: { id: { in: idsWithViewedAt } },
+            data: {
+              status: targetStatus,
+              resultingLogId,
+            },
+          })
+        );
+      }
+      await Promise.all(updateOps);
 
       summary.proposalsUpdated += proposalsToCommit.length;
 
-      const statusChangedProposals = proposalsToCommit.filter(
-        (proposal) =>
+      for (const proposal of proposalsToCommit) {
+        if (
           proposal.status !== targetStatus &&
           proposal.proposer.id !== targetMember.id
-      );
-      if (statusChangedProposals.length > 0) {
-        await NotificationService.notifyProposalStatusUpdatedBatch(
-          statusChangedProposals.map((proposal) => ({
+        ) {
+          pendingStatusNotifications.push({
             proposerId: proposal.proposer.id,
             proposerEmail: proposal.proposer.email,
             assigneeName: targetMember.name,
             problemTitle: proposal.title,
             status: targetStatus,
             proposedProblemId: proposal.id,
-          }))
-        );
-        for (const proposal of statusChangedProposals) {
+          });
           notifiedUserIds.add(proposal.proposer.id);
         }
       }
@@ -1021,6 +1048,7 @@ export async function commitMemberCodeforcesSyncBatchAction(params: {
                 notes: trimmedNotes,
                 solutionUrl: isSolved ? item.cleanSolutionUrl : null,
                 solutionCode: isSolved ? item.cleanSolutionCode : null,
+                hasSolutionCode: isSolved && Boolean(item.cleanSolutionCode),
                 createdAt: safeActivityDate,
                 topics: {
                   connect: cleanTopics.map((id) => ({ id })),
@@ -1076,9 +1104,12 @@ export async function commitMemberCodeforcesSyncBatchAction(params: {
                 notes: trimmedNotes || existing.notes,
                 solutionUrl: item.cleanSolutionUrl ?? existing.solutionUrl,
                 ...(item.cleanSolutionCode !== null
-                  ? { solutionCode: item.cleanSolutionCode }
+                  ? {
+                      solutionCode: item.cleanSolutionCode,
+                      hasSolutionCode: Boolean(item.cleanSolutionCode),
+                    }
                   : !existing.solved
-                    ? { solutionCode: null }
+                    ? { solutionCode: null, hasSolutionCode: false }
                     : {}),
                 externalId: existing.externalId ?? item.externalId,
                 externalRating: existing.externalRating ?? rating,
@@ -1209,6 +1240,12 @@ export async function commitMemberCodeforcesSyncBatchAction(params: {
             );
           }
         })
+      );
+    }
+
+    if (pendingStatusNotifications.length > 0) {
+      await NotificationService.notifyProposalStatusUpdatedBatch(
+        pendingStatusNotifications
       );
     }
   }

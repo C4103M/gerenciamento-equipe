@@ -11,7 +11,6 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { lookupCodeforcesProblemAction } from "@/actions/codeforces";
 import { lookupLeetCodeProblemAction } from "@/actions/leetcode";
@@ -90,7 +89,6 @@ function ProblemFormContent({
   initialProblem,
   prefill,
 }: Omit<ProblemFormModalProps, "open">) {
-  const router = useRouter();
   const isEditing = Boolean(initialProblem);
   const seed = initialProblem ?? prefill;
 
@@ -468,7 +466,6 @@ function ProblemFormContent({
         return;
       }
 
-      router.refresh();
       onClose();
     } catch {
       setError("Ocorreu um erro ao salvar a questão. Tente novamente.");

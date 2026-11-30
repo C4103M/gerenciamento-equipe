@@ -16,7 +16,7 @@ import {
   MembersClient,
 } from "@/components/MembersClient";
 import { requireTeamMember } from "@/lib/auth";
-import { getCachedTopics } from "@/lib/cache";
+import { getCachedTeamProblemStats, getCachedTopics } from "@/lib/cache";
 import { prisma } from "@/lib/prisma";
 import { cn } from "@/lib/utils";
 import type { MemberSummary, TopicItem } from "@/types";
@@ -24,7 +24,7 @@ import type { MemberSummary, TopicItem } from "@/types";
 export default async function MembersPage() {
   const currentUser = await requireTeamMember();
 
-  const [usersRaw, topicsList, logsSummary] = await Promise.all([
+  const [usersRaw, topicsList, teamStats] = await Promise.all([
     prisma.user.findMany({
       where: { teamId: currentUser.teamId },
       orderBy: { createdAt: "asc" },
@@ -45,18 +45,7 @@ export default async function MembersPage() {
       },
     }),
     getCachedTopics(),
-    prisma.problemLog.findMany({
-      where: { teamId: currentUser.teamId },
-      select: {
-        userId: true,
-        solved: true,
-        needsReview: true,
-        attemptCount: true,
-        topics: {
-          select: { id: true },
-        },
-      },
-    }),
+    getCachedTeamProblemStats(currentUser.teamId),
   ]);
 
   const topicsById = new Map<string, TopicItem>(
@@ -74,29 +63,20 @@ export default async function MembersPage() {
     }
   >();
 
-  for (const log of logsSummary) {
-    let stats = memberStatsMap.get(log.userId);
-    if (!stats) {
-      stats = {
-        totalLogs: 0,
-        solvedCount: 0,
-        reviewCount: 0,
-        totalAttempts: 0,
-        topicCounts: new Map<string, number>(),
-      };
-      memberStatsMap.set(log.userId, stats);
-    }
+  for (const row of teamStats.memberStats) {
+    memberStatsMap.set(row.userId, {
+      totalLogs: row.totalLogs,
+      solvedCount: row.solvedCount,
+      reviewCount: row.reviewCount,
+      totalAttempts: row.totalAttempts,
+      topicCounts: new Map<string, number>(),
+    });
+  }
 
-    stats.totalLogs += 1;
-    if (log.solved) stats.solvedCount += 1;
-    if (log.needsReview) stats.reviewCount += 1;
-    stats.totalAttempts += log.attemptCount;
-
-    for (const topicRef of log.topics) {
-      stats.topicCounts.set(
-        topicRef.id,
-        (stats.topicCounts.get(topicRef.id) ?? 0) + 1
-      );
+  for (const row of teamStats.topicStats) {
+    const stats = memberStatsMap.get(row.userId);
+    if (stats) {
+      stats.topicCounts.set(row.topicId, row.totalCount);
     }
   }
 

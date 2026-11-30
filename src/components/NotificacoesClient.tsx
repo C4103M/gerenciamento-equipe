@@ -4,13 +4,14 @@ import {
   Bell,
   BellOff,
   CheckCheck,
+  ChevronLeft,
   ChevronRight,
   Info,
   RefreshCw,
   Send,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useTransition } from "react";
+import { useTransition } from "react";
 import {
   markAllNotificationsReadAction,
   markNotificationReadAction,
@@ -20,17 +21,35 @@ import type { NotificationItem } from "@/types";
 
 export interface NotificacoesClientProps {
   notifications: NotificationItem[];
+  totalCount: number;
+  unreadCount: number;
+  currentPage: number;
+  pageSize: number;
 }
 
 /** Client view for the notification center with read/unread states and quick navigation. */
-export function NotificacoesClient({ notifications }: NotificacoesClientProps) {
+export function NotificacoesClient({
+  notifications,
+  totalCount,
+  unreadCount,
+  currentPage,
+  pageSize,
+}: NotificacoesClientProps) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
-  const unreadCount = useMemo(
-    () => notifications.filter((n) => !n.read).length,
-    [notifications]
-  );
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const rangeStart = totalCount === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const rangeEnd = Math.min(totalCount, currentPage * pageSize);
+
+  function goToPage(nextPage: number) {
+    const clamped = Math.max(1, Math.min(totalPages, nextPage));
+    if (clamped === currentPage) return;
+    const href = clamped > 1 ? `/notificacoes?page=${clamped}` : "/notificacoes";
+    startTransition(() => {
+      router.push(href, { scroll: true });
+    });
+  }
 
   function handleMarkAllRead() {
     if (unreadCount === 0) return;
@@ -176,6 +195,53 @@ export function NotificacoesClient({ notifications }: NotificacoesClientProps) {
               </button>
             );
           })}
+
+          {totalPages > 1 ? (
+            <nav
+              aria-label="Paginação de notificações"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800/80 bg-zinc-900/50 px-4 py-3 text-xs text-zinc-300"
+            >
+              <span className="text-zinc-400">
+                Exibindo{" "}
+                <strong className="font-mono font-semibold text-zinc-100">
+                  {rangeStart}–{rangeEnd}
+                </strong>{" "}
+                de{" "}
+                <strong className="font-mono font-semibold text-zinc-100">
+                  {totalCount}
+                </strong>{" "}
+                · Página{" "}
+                <strong className="font-mono font-semibold text-zinc-100">
+                  {currentPage}
+                </strong>{" "}
+                de{" "}
+                <strong className="font-mono font-semibold text-zinc-100">
+                  {totalPages}
+                </strong>
+              </span>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => goToPage(currentPage - 1)}
+                  disabled={currentPage <= 1 || isPending}
+                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 font-medium text-zinc-200 transition hover:border-zinc-700 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Anterior</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => goToPage(currentPage + 1)}
+                  disabled={currentPage >= totalPages || isPending}
+                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 font-medium text-zinc-200 transition hover:border-zinc-700 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <span>Próxima</span>
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </nav>
+          ) : null}
         </div>
       )}
     </div>

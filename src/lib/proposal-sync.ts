@@ -75,7 +75,14 @@ export async function syncMatchingProposalsForLog(params: {
       assigneeId: params.userId,
       status: { in: ["PENDENTE", "VISUALIZADO", "TENTOU"] },
     },
-    include: {
+    select: {
+      id: true,
+      title: true,
+      url: true,
+      externalId: true,
+      status: true,
+      resultingLogId: true,
+      viewedAt: true,
       proposer: {
         select: { id: true, email: true, name: true },
       },

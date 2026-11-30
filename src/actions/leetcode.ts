@@ -877,6 +877,7 @@ export async function commitMemberLeetCodeSyncBatchAction(params: {
                 notes: trimmedNotes,
                 solutionUrl: isSolved ? item.cleanSolutionUrl : null,
                 solutionCode: isSolved ? item.cleanSolutionCode : null,
+                hasSolutionCode: isSolved && Boolean(item.cleanSolutionCode),
                 createdAt: safeActivityDate,
                 topics: {
                   connect: cleanTopics.map((id) => ({ id })),
@@ -932,9 +933,12 @@ export async function commitMemberLeetCodeSyncBatchAction(params: {
                 notes: trimmedNotes || existing.notes,
                 solutionUrl: item.cleanSolutionUrl ?? existing.solutionUrl,
                 ...(item.cleanSolutionCode !== null
-                  ? { solutionCode: item.cleanSolutionCode }
+                  ? {
+                      solutionCode: item.cleanSolutionCode,
+                      hasSolutionCode: Boolean(item.cleanSolutionCode),
+                    }
                   : !existing.solved
-                    ? { solutionCode: null }
+                    ? { solutionCode: null, hasSolutionCode: false }
                     : {}),
                 externalId: existing.externalId ?? item.externalId,
                 ...(cleanTopics.length > 0
@@ -986,7 +990,10 @@ export async function commitMemberLeetCodeSyncBatchAction(params: {
                   ? { solutionUrl: item.cleanSolutionUrl }
                   : {}),
                 ...(existing.solved && item.cleanSolutionCode !== null
-                  ? { solutionCode: item.cleanSolutionCode }
+                  ? {
+                      solutionCode: item.cleanSolutionCode,
+                      hasSolutionCode: Boolean(item.cleanSolutionCode),
+                    }
                   : {}),
               },
             });
@@ -1022,7 +1029,10 @@ export async function commitMemberLeetCodeSyncBatchAction(params: {
                   ? { solutionUrl: item.cleanSolutionUrl }
                   : {}),
                 ...(item.cleanSolutionCode !== null
-                  ? { solutionCode: item.cleanSolutionCode }
+                  ? {
+                      solutionCode: item.cleanSolutionCode,
+                      hasSolutionCode: Boolean(item.cleanSolutionCode),
+                    }
                   : {}),
                 externalId: existing.externalId ?? item.externalId,
               },
@@ -1065,7 +1075,10 @@ export async function commitMemberLeetCodeSyncBatchAction(params: {
                     ? { solutionUrl: item.cleanSolutionUrl }
                     : {}),
                   ...(shouldSetSolutionCode
-                    ? { solutionCode: item.cleanSolutionCode }
+                    ? {
+                        solutionCode: item.cleanSolutionCode,
+                        hasSolutionCode: Boolean(item.cleanSolutionCode),
+                      }
                     : {}),
                 },
               });

@@ -6,6 +6,8 @@ import {
   ArrowRight,
   Bookmark,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
   Eye,
   Loader2,
@@ -18,7 +20,8 @@ import {
   XCircle,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, useTransition } from "react";
 import {
   deleteProposalAction,
   markProposalViewedAction,
@@ -44,24 +47,41 @@ import type {
   TopicItem,
 } from "@/types";
 
+export type ProposalsTab = "recebidos" | "salvos" | "enviados" | "todos";
+export type ProposalStatusFilter = "ALL" | ProposalStatus;
+
+export interface ProposalsTabCounts {
+  recebidos: number;
+  salvos: number;
+  enviados: number;
+  todos: number;
+}
+
+export type ProposalsStatusCounts = Record<ProposalStatusFilter, number>;
+
 export interface PropostosClientProps {
   currentUserId: string;
   currentUser: MemberSummary;
   proposals: ProposedProblemItem[];
+  tabCounts: ProposalsTabCounts;
+  recipientCounts: Record<string, number>;
+  statusCounts: ProposalsStatusCounts;
+  filteredCount: number;
+  currentPage: number;
+  pageSize: number;
   members: MemberSummary[];
   teammates: MemberSummary[];
   topics: TopicItem[];
-  initialTab?: string;
+  initialTab: ProposalsTab;
   initialMemberId?: string;
+  initialStatus?: ProposalStatusFilter;
   highlightId?: string;
 }
 
-type ProposalsTab = "recebidos" | "salvos" | "enviados" | "todos";
-type StatusFilter = "ALL" | ProposalStatus;
-
-const VALID_TABS: ProposalsTab[] = ["recebidos", "salvos", "enviados", "todos"];
-
-const STATUS_FILTER_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
+const STATUS_FILTER_OPTIONS: Array<{
+  value: ProposalStatusFilter;
+  label: string;
+}> = [
   { value: "ALL", label: "Todos" },
   { value: "PENDENTE", label: PROPOSAL_STATUS_META.PENDENTE.label },
   { value: "VISUALIZADO", label: PROPOSAL_STATUS_META.VISUALIZADO.label },
@@ -77,11 +97,22 @@ const DIFFICULTY_OPTIONS: Difficulty[] = [
   "MUITO_DIFICIL",
 ];
 
-function resolveInitialTab(initialTab?: string): ProposalsTab {
-  if (initialTab && VALID_TABS.includes(initialTab as ProposalsTab)) {
-    return initialTab as ProposalsTab;
+function buildPropostosUrl(params: {
+  tab: ProposalsTab;
+  member: string;
+  status: ProposalStatusFilter;
+  page: number;
+}): string {
+  const sp = new URLSearchParams();
+  if (params.tab !== "recebidos") sp.set("tab", params.tab);
+  if (params.tab === "todos" && params.member !== "ALL") {
+    sp.set("member", params.member);
   }
-  return "recebidos";
+  if (params.status !== "ALL") sp.set("status", params.status);
+  if (params.page > 1) sp.set("page", String(params.page));
+
+  const query = sp.toString();
+  return query ? `/propostos?${query}` : "/propostos";
 }
 
 interface StatusModalState {
@@ -89,23 +120,28 @@ interface StatusModalState {
   targetStatus: "TENTOU" | "FEITO";
 }
 
-/** Client interface for viewing, proposing, and responding to team problem proposals. */
+/** Server-paginated client interface for viewing, proposing, and responding to team problem proposals. */
 export function PropostosClient({
   currentUserId,
   currentUser,
   proposals,
+  tabCounts,
+  recipientCounts,
+  statusCounts,
+  filteredCount,
+  currentPage,
+  pageSize,
   members,
   teammates,
   topics,
   initialTab,
   initialMemberId = "ALL",
+  initialStatus = "ALL",
   highlightId,
 }: PropostosClientProps) {
-  const [activeTab, setActiveTab] = useState<ProposalsTab>(() =>
-    resolveInitialTab(initialTab)
-  );
-  const [memberFilter, setMemberFilter] = useState<string>(initialMemberId);
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
+  const router = useRouter();
+  const [isNavigating, startTransition] = useTransition();
+
   const [proposeModalMode, setProposeModalMode] = useState<
     "propose" | "self" | null
   >(null);
@@ -121,58 +157,43 @@ export function PropostosClient({
     }
   }, [highlightId]);
 
-  const recipientCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const p of proposals) {
-      counts.set(p.assigneeId, (counts.get(p.assigneeId) ?? 0) + 1);
-    }
-    return counts;
-  }, [proposals]);
+  const totalPages = Math.max(1, Math.ceil(filteredCount / pageSize));
+  const rangeStart = filteredCount === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const rangeEnd = Math.min(filteredCount, currentPage * pageSize);
 
-  const tabCounts = useMemo(() => {
-    let recebidos = 0;
-    let salvos = 0;
-    let enviados = 0;
-    for (const p of proposals) {
-      const isSelfSaved = p.proposerId === p.assigneeId;
-      if (isSelfSaved) {
-        if (p.assigneeId === currentUserId) salvos += 1;
-      } else {
-        if (p.assigneeId === currentUserId) recebidos += 1;
-        if (p.proposerId === currentUserId) enviados += 1;
-      }
-    }
-    return {
-      recebidos,
-      salvos,
-      enviados,
-      todos: proposals.length,
-    };
-  }, [proposals, currentUserId]);
-
-  const tabProposals = useMemo(() => {
-    return proposals.filter((p) => {
-      const isSelfSaved = p.proposerId === p.assigneeId;
-      if (activeTab === "recebidos") {
-        return p.assigneeId === currentUserId && !isSelfSaved;
-      }
-      if (activeTab === "salvos") {
-        return p.assigneeId === currentUserId && isSelfSaved;
-      }
-      if (activeTab === "enviados") {
-        return p.proposerId === currentUserId && !isSelfSaved;
-      }
-      if (memberFilter !== "ALL") {
-        return p.assigneeId === memberFilter;
-      }
-      return true;
+  function updateQuery(patch: {
+    tab?: ProposalsTab;
+    member?: string;
+    status?: ProposalStatusFilter;
+  }) {
+    const nextTab = patch.tab ?? initialTab;
+    const nextMember =
+      nextTab === "todos" ? (patch.member ?? initialMemberId) : "ALL";
+    const nextStatus = patch.status ?? initialStatus;
+    const url = buildPropostosUrl({
+      tab: nextTab,
+      member: nextMember,
+      status: nextStatus,
+      page: 1,
     });
-  }, [proposals, activeTab, currentUserId, memberFilter]);
+    startTransition(() => {
+      router.replace(url, { scroll: false });
+    });
+  }
 
-  const filteredProposals = useMemo(() => {
-    if (statusFilter === "ALL") return tabProposals;
-    return tabProposals.filter((p) => p.status === statusFilter);
-  }, [tabProposals, statusFilter]);
+  function goToPage(nextPage: number) {
+    const clamped = Math.max(1, Math.min(totalPages, nextPage));
+    if (clamped === currentPage) return;
+    const url = buildPropostosUrl({
+      tab: initialTab,
+      member: initialMemberId,
+      status: initialStatus,
+      page: clamped,
+    });
+    startTransition(() => {
+      router.push(url, { scroll: true });
+    });
+  }
 
   async function handleMarkViewed(proposalId: string) {
     setActionError(null);
@@ -301,11 +322,11 @@ export function PropostosClient({
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === "recebidos"}
-            onClick={() => setActiveTab("recebidos")}
+            aria-selected={initialTab === "recebidos"}
+            onClick={() => updateQuery({ tab: "recebidos" })}
             className={cn(
               "inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors",
-              activeTab === "recebidos"
+              initialTab === "recebidos"
                 ? "bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-500/40"
                 : "text-zinc-400 hover:text-zinc-200"
             )}
@@ -319,11 +340,11 @@ export function PropostosClient({
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === "salvos"}
-            onClick={() => setActiveTab("salvos")}
+            aria-selected={initialTab === "salvos"}
+            onClick={() => updateQuery({ tab: "salvos" })}
             className={cn(
               "inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors",
-              activeTab === "salvos"
+              initialTab === "salvos"
                 ? "bg-amber-500/20 text-amber-200 ring-1 ring-amber-500/40"
                 : "text-zinc-400 hover:text-zinc-200"
             )}
@@ -338,11 +359,11 @@ export function PropostosClient({
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === "enviados"}
-            onClick={() => setActiveTab("enviados")}
+            aria-selected={initialTab === "enviados"}
+            onClick={() => updateQuery({ tab: "enviados" })}
             className={cn(
               "inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors",
-              activeTab === "enviados"
+              initialTab === "enviados"
                 ? "bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-500/40"
                 : "text-zinc-400 hover:text-zinc-200"
             )}
@@ -356,11 +377,11 @@ export function PropostosClient({
           <button
             type="button"
             role="tab"
-            aria-selected={activeTab === "todos"}
-            onClick={() => setActiveTab("todos")}
+            aria-selected={initialTab === "todos"}
+            onClick={() => updateQuery({ tab: "todos" })}
             className={cn(
               "inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-medium transition-colors",
-              activeTab === "todos"
+              initialTab === "todos"
                 ? "bg-indigo-500/20 text-indigo-200 ring-1 ring-indigo-500/40"
                 : "text-zinc-400 hover:text-zinc-200"
             )}
@@ -373,37 +394,37 @@ export function PropostosClient({
         </div>
 
         {/* Recipient Filter Pills (Todos da Equipe tab) */}
-        {activeTab === "todos" ? (
+        {initialTab === "todos" ? (
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-zinc-500">
               Destinatário:
             </span>
             <button
               type="button"
-              onClick={() => setMemberFilter("ALL")}
+              onClick={() => updateQuery({ member: "ALL" })}
               className={cn(
                 "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                memberFilter === "ALL"
+                initialMemberId === "ALL"
                   ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-200"
                   : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
               )}
             >
               <span>Todos</span>
               <span className="font-mono text-[11px] opacity-75">
-                {proposals.length}
+                {tabCounts.todos}
               </span>
             </button>
             {members.map((member) => {
-              const active = memberFilter === member.id;
-              const count = recipientCounts.get(member.id) ?? 0;
+              const active = initialMemberId === member.id;
+              const count = recipientCounts[member.id] ?? 0;
               return (
                 <button
                   key={member.id}
                   type="button"
                   onClick={() =>
-                    setMemberFilter((prev) =>
-                      prev === member.id ? "ALL" : member.id
-                    )
+                    updateQuery({
+                      member: initialMemberId === member.id ? "ALL" : member.id,
+                    })
                   }
                   className={cn(
                     "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
@@ -423,63 +444,77 @@ export function PropostosClient({
         ) : null}
 
         {/* Status Filter Pills */}
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-medium text-zinc-500">Status:</span>
-          {STATUS_FILTER_OPTIONS.map((opt) => {
-            const active = statusFilter === opt.value;
-            const count =
-              opt.value === "ALL"
-                ? tabProposals.length
-                : tabProposals.filter((p) => p.status === opt.value).length;
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-zinc-500">Status:</span>
+            {STATUS_FILTER_OPTIONS.map((opt) => {
+              const active = initialStatus === opt.value;
+              const count = statusCounts[opt.value];
 
-            return (
-              <button
-                key={opt.value}
-                type="button"
-                onClick={() => setStatusFilter(opt.value)}
-                className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
-                  active
-                    ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-200"
-                    : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
-                )}
-              >
-                <span>{opt.label}</span>
-                <span className="font-mono text-[11px] opacity-75">{count}</span>
-              </button>
-            );
-          })}
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => updateQuery({ status: opt.value })}
+                  className={cn(
+                    "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+                    active
+                      ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-200"
+                      : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+                  )}
+                >
+                  <span>{opt.label}</span>
+                  <span className="font-mono text-[11px] opacity-75">
+                    {count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {isNavigating ? (
+            <span className="inline-flex items-center gap-1.5 text-xs text-indigo-300">
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              <span>Atualizando...</span>
+            </span>
+          ) : null}
         </div>
       </div>
 
       {/* Proposals List */}
-      {filteredProposals.length === 0 ? (
+      {proposals.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/30 px-6 py-14 text-center">
           <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border border-zinc-800 bg-zinc-900 text-zinc-400">
-            {activeTab === "salvos" ? (
+            {initialTab === "salvos" ? (
               <Bookmark className="h-5 w-5 text-amber-400" />
             ) : (
               <Send className="h-5 w-5 text-indigo-400" />
             )}
           </div>
           <h2 className="text-base font-semibold text-zinc-100">
-            {activeTab === "salvos"
+            {initialTab === "salvos"
               ? "Nenhuma questão salva para depois"
               : "Nenhum problema proposto encontrado"}
           </h2>
           <p className="mt-1 max-w-md text-sm text-zinc-400">
-            {statusFilter !== "ALL"
+            {initialStatus !== "ALL"
               ? "Não há itens com este status na aba selecionada."
-              : activeTab === "salvos"
+              : initialTab === "salvos"
                 ? 'Salve questões para praticar depois usando o botão "+ Salvar p/ Depois".'
-                : activeTab === "recebidos"
+                : initialTab === "recebidos"
                   ? "Quando alguém da equipe indicar uma questão para você, ela aparecerá aqui."
                   : "Use o botão acima para propor um problema para seus colegas."}
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4">
-          {filteredProposals.map((proposal) => {
+        <>
+          <div
+            className={cn(
+              "grid grid-cols-1 gap-4 transition-opacity",
+              isNavigating && "opacity-60"
+            )}
+          >
+            {proposals.map((proposal) => {
             const isAssignee = proposal.assigneeId === currentUserId;
             const isProposer = proposal.proposerId === currentUserId;
             const isSelfSaved = proposal.proposerId === proposal.assigneeId;
@@ -731,7 +766,55 @@ export function PropostosClient({
               </article>
             );
           })}
-        </div>
+          </div>
+
+          {totalPages > 1 ? (
+            <nav
+              aria-label="Paginação de problemas propostos"
+              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-zinc-800/80 bg-zinc-900/50 px-4 py-3 text-xs text-zinc-300"
+            >
+              <span className="text-zinc-400">
+                Exibindo{" "}
+                <strong className="font-mono font-semibold text-zinc-100">
+                  {rangeStart}–{rangeEnd}
+                </strong>{" "}
+                de{" "}
+                <strong className="font-mono font-semibold text-zinc-100">
+                  {filteredCount}
+                </strong>{" "}
+                · Página{" "}
+                <strong className="font-mono font-semibold text-zinc-100">
+                  {currentPage}
+                </strong>{" "}
+                de{" "}
+                <strong className="font-mono font-semibold text-zinc-100">
+                  {totalPages}
+                </strong>
+              </span>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => goToPage(currentPage - 1)}
+                  disabled={currentPage <= 1 || isNavigating}
+                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 font-medium text-zinc-200 transition hover:border-zinc-700 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Anterior</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => goToPage(currentPage + 1)}
+                  disabled={currentPage >= totalPages || isNavigating}
+                  className="inline-flex items-center gap-1 rounded-lg border border-zinc-800 bg-zinc-950 px-3 py-1.5 font-medium text-zinc-200 transition hover:border-zinc-700 hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <span>Próxima</span>
+                  <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            </nav>
+          ) : null}
+        </>
       )}
 
       {/* Propose / Save For Later Problem Modal */}

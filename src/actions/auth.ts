@@ -60,7 +60,18 @@ export async function loginAction(
     return { error: "Informe e-mail e senha." };
   }
 
-  const user = await prisma.user.findUnique({ where: { email } });
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      role: true,
+      teamId: true,
+      passwordHash: true,
+      emailVerifiedAt: true,
+    },
+  });
   if (!user) {
     return { error: "E-mail ou senha inválidos." };
   }
@@ -129,12 +140,25 @@ export async function activateAccountAction(
     };
   }
 
+  const tokenUserSelect = {
+    email: true,
+    cfHandle: true,
+    lcHandle: true,
+  } as const;
+
   let record = null;
 
   if (token) {
     record = await prisma.verificationToken.findUnique({
       where: { token },
-      include: { user: true },
+      select: {
+        id: true,
+        userId: true,
+        code: true,
+        expiresAt: true,
+        usedAt: true,
+        user: { select: tokenUserSelect },
+      },
     });
   } else {
     if (!emailInput || !emailInput.includes("@")) {
@@ -151,7 +175,14 @@ export async function activateAccountAction(
           usedAt: null,
         },
         orderBy: { createdAt: "desc" },
-        include: { user: true },
+        select: {
+          id: true,
+          userId: true,
+          code: true,
+          expiresAt: true,
+          usedAt: true,
+          user: { select: tokenUserSelect },
+        },
       });
     }
   }
@@ -296,7 +327,10 @@ export async function updateProfileAction(
   }
 
   if (email !== currentUser.email) {
-    const duplicate = await prisma.user.findUnique({ where: { email } });
+    const duplicate = await prisma.user.findUnique({
+      where: { email },
+      select: { id: true },
+    });
     if (duplicate) {
       return { error: "Este e-mail já está em uso por outro usuário." };
     }

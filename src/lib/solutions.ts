@@ -12,29 +12,6 @@ import {
 } from "@/lib/url";
 import type { SolutionAttachMode } from "@/types";
 
-/**
- * Returns the subset of `ProblemLog` IDs that have non-null pasted `solutionCode`,
- * avoiding transferring full source code payloads on list views.
- */
-export async function getLogIdsWithSolutionCode(
-  logIds: string[]
-): Promise<Set<string>> {
-  const uniqueIds = Array.from(new Set(logIds)).filter(Boolean);
-  if (uniqueIds.length === 0) {
-    return new Set();
-  }
-
-  const rows = await prisma.problemLog.findMany({
-    where: {
-      id: { in: uniqueIds },
-      solutionCode: { not: null },
-    },
-    select: { id: true },
-  });
-
-  return new Set(rows.map((r) => r.id));
-}
-
 export interface DeferredCfAutoResolve {
   handle: string;
   contestId: number;

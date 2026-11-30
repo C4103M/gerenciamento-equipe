@@ -12,22 +12,14 @@ export default async function AdminPage() {
   const [teamsRaw, usersRaw, logsAgg] = await Promise.all([
     prisma.team.findMany({
       orderBy: { createdAt: "asc" },
-      include: {
-        members: {
-          orderBy: { createdAt: "asc" },
-          select: {
-            id: true,
-            name: true,
-            email: true,
-            role: true,
-            teamId: true,
-            cfHandle: true,
-            lcHandle: true,
-            avatarColor: true,
-            emailVerifiedAt: true,
-            createdAt: true,
-          },
-        },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        inviteCode: true,
+        description: true,
+        maxMembers: true,
+        createdAt: true,
         _count: {
           select: {
             proposedProblems: true,
@@ -48,11 +40,6 @@ export default async function AdminPage() {
         avatarColor: true,
         emailVerifiedAt: true,
         createdAt: true,
-        team: {
-          select: {
-            name: true,
-          },
-        },
       },
     }),
     prisma.problemLog.groupBy({
@@ -60,6 +47,40 @@ export default async function AdminPage() {
       _count: { _all: true },
     }),
   ]);
+
+  const teamNameById = new Map<string, string>();
+  for (const team of teamsRaw) {
+    teamNameById.set(team.id, team.name);
+  }
+
+  const membersByTeamId = new Map<string, AdminUserItem[]>();
+  const users: AdminUserItem[] = usersRaw.map((user) => {
+    const teamName = user.teamId ? (teamNameById.get(user.teamId) ?? null) : null;
+    const mapped: AdminUserItem = {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      teamId: user.teamId,
+      teamName,
+      cfHandle: user.cfHandle,
+      lcHandle: user.lcHandle,
+      avatarColor: user.avatarColor,
+      emailVerifiedAt: user.emailVerifiedAt
+        ? user.emailVerifiedAt.toISOString()
+        : null,
+      createdAt: user.createdAt.toISOString(),
+    };
+    if (user.teamId) {
+      const list = membersByTeamId.get(user.teamId);
+      if (list) {
+        list.push(mapped);
+      } else {
+        membersByTeamId.set(user.teamId, [mapped]);
+      }
+    }
+    return mapped;
+  });
 
   const statsByTeamId = new Map<
     string,
@@ -93,21 +114,7 @@ export default async function AdminPage() {
       description: team.description,
       maxMembers: team.maxMembers,
       createdAt: team.createdAt.toISOString(),
-      members: team.members.map((member) => ({
-        id: member.id,
-        name: member.name,
-        email: member.email,
-        role: member.role,
-        teamId: member.teamId,
-        teamName: team.name,
-        cfHandle: member.cfHandle,
-        lcHandle: member.lcHandle,
-        avatarColor: member.avatarColor,
-        emailVerifiedAt: member.emailVerifiedAt
-          ? member.emailVerifiedAt.toISOString()
-          : null,
-        createdAt: member.createdAt.toISOString(),
-      })),
+      members: membersByTeamId.get(team.id) ?? [],
       stats: {
         totalLogs: teamStats.totalLogs,
         solvedLogs: teamStats.solvedLogs,
@@ -116,22 +123,6 @@ export default async function AdminPage() {
       },
     };
   });
-
-  const users: AdminUserItem[] = usersRaw.map((user) => ({
-    id: user.id,
-    name: user.name,
-    email: user.email,
-    role: user.role,
-    teamId: user.teamId,
-    teamName: user.team?.name ?? null,
-    cfHandle: user.cfHandle,
-    lcHandle: user.lcHandle,
-    avatarColor: user.avatarColor,
-    emailVerifiedAt: user.emailVerifiedAt
-      ? user.emailVerifiedAt.toISOString()
-      : null,
-    createdAt: user.createdAt.toISOString(),
-  }));
 
   return (
     <AdminClient

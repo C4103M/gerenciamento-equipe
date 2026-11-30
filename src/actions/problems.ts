@@ -133,6 +133,7 @@ export async function createProblemLogAction(input: ProblemLogInput): Promise<{
       notes,
       solutionUrl: solutionCheck.solutionUrl,
       solutionCode: solutionCheck.solutionCode,
+      hasSolutionCode: Boolean(solutionCheck.solutionCode),
       topics: {
         connect: topicIds.map((id) => ({ id })),
       },
@@ -264,7 +265,10 @@ export async function updateProblemLogAction(
       notes,
       solutionUrl: solutionCheck.solutionUrl,
       ...(solutionCheck.updateSolutionCode
-        ? { solutionCode: solutionCheck.solutionCode }
+        ? {
+            solutionCode: solutionCheck.solutionCode,
+            hasSolutionCode: Boolean(solutionCheck.solutionCode),
+          }
         : {}),
       topics: {
         set: topicIds.map((topicId) => ({ id: topicId })),
@@ -320,7 +324,12 @@ export async function resolveReviewProblemAction(
 
   const existing = await prisma.problemLog.findUnique({
     where: { id },
-    include: {
+    select: {
+      teamId: true,
+      userId: true,
+      url: true,
+      externalId: true,
+      notes: true,
       fromProposals: {
         select: { id: true },
       },
@@ -373,7 +382,10 @@ export async function resolveReviewProblemAction(
       notes: trimmedNotes || existing.notes,
       solutionUrl: solutionCheck.solutionUrl,
       ...(solutionCheck.updateSolutionCode
-        ? { solutionCode: solutionCheck.solutionCode }
+        ? {
+            solutionCode: solutionCheck.solutionCode,
+            hasSolutionCode: Boolean(solutionCheck.solutionCode),
+          }
         : {}),
     },
   });

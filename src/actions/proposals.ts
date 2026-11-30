@@ -276,7 +276,7 @@ export async function updateProposalStatusAction(
       reviewedAt: Date | null;
       attemptCount: number;
       solutionUrl: string | null;
-      solutionCode: string | null;
+      hasSolutionCode: boolean;
     };
 
     let existingLog: ExistingLogForProposal | null = null;
@@ -292,7 +292,7 @@ export async function updateProposalStatusAction(
           reviewedAt: true,
           attemptCount: true,
           solutionUrl: true,
-          solutionCode: true,
+          hasSolutionCode: true,
         },
       });
       if (!existingLog) {
@@ -326,7 +326,7 @@ export async function updateProposalStatusAction(
             reviewedAt: true,
             attemptCount: true,
             solutionUrl: true,
-            solutionCode: true,
+            hasSolutionCode: true,
           },
           orderBy: [{ solved: "desc" }, { updatedAt: "desc" }],
         });
@@ -357,7 +357,7 @@ export async function updateProposalStatusAction(
       const preserveExistingSolution = solved
         ? existingLog.solved && !hasNewSolution
         : !existingLog.solved &&
-          Boolean(existingLog.solutionCode) &&
+          existingLog.hasSolutionCode &&
           !resolvedSolution?.solutionCode;
 
       const nextAttemptCount =
@@ -387,12 +387,16 @@ export async function updateProposalStatusAction(
               ? {
                   solutionUrl: resolvedSolution.solutionUrl,
                   ...(resolvedSolution.updateSolutionCode
-                    ? { solutionCode: resolvedSolution.solutionCode }
+                    ? {
+                        solutionCode: resolvedSolution.solutionCode,
+                        hasSolutionCode: Boolean(resolvedSolution.solutionCode),
+                      }
                     : {}),
                 }
               : {
                   solutionUrl: null,
                   solutionCode: resolvedSolution?.solutionCode ?? null,
+                  hasSolutionCode: Boolean(resolvedSolution?.solutionCode),
                 }),
         },
       });
@@ -416,6 +420,7 @@ export async function updateProposalStatusAction(
               : `Questão proposta por ${proposal.proposer.name}.`),
           solutionUrl: solved ? (resolvedSolution?.solutionUrl ?? null) : null,
           solutionCode: resolvedSolution?.solutionCode ?? null,
+          hasSolutionCode: Boolean(resolvedSolution?.solutionCode),
           topics: {
             connect: topicIds,
           },

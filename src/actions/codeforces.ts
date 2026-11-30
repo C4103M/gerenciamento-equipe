@@ -1024,6 +1024,7 @@ export async function commitMemberCodeforcesSyncBatchAction(params: {
                 notes: trimmedNotes,
                 solutionUrl: isSolved ? item.cleanSolutionUrl : null,
                 solutionCode: isSolved ? item.cleanSolutionCode : null,
+                hasSolutionCode: isSolved && Boolean(item.cleanSolutionCode),
                 createdAt: safeActivityDate,
                 topics: {
                   connect: cleanTopics.map((id) => ({ id })),
@@ -1079,9 +1080,12 @@ export async function commitMemberCodeforcesSyncBatchAction(params: {
                 notes: trimmedNotes || existing.notes,
                 solutionUrl: item.cleanSolutionUrl ?? existing.solutionUrl,
                 ...(item.cleanSolutionCode !== null
-                  ? { solutionCode: item.cleanSolutionCode }
+                  ? {
+                      solutionCode: item.cleanSolutionCode,
+                      hasSolutionCode: Boolean(item.cleanSolutionCode),
+                    }
                   : !existing.solved
-                    ? { solutionCode: null }
+                    ? { solutionCode: null, hasSolutionCode: false }
                     : {}),
                 externalId: existing.externalId ?? item.externalId,
                 externalRating: existing.externalRating ?? rating,

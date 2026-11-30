@@ -8,7 +8,6 @@ import {
   parsePeriodSearchParams,
 } from "@/lib/period";
 import { prisma } from "@/lib/prisma";
-import { getLogIdsWithSolutionCode } from "@/lib/solutions";
 import type { MemberSummary, ProblemLogItem, TopicItem } from "@/types";
 
 export const metadata: Metadata = {
@@ -63,6 +62,7 @@ const PROBLEM_LOG_SELECT = {
   solved: true,
   notes: true,
   solutionUrl: true,
+  hasSolutionCode: true,
   needsReview: true,
   reviewedAt: true,
   attemptCount: true,
@@ -201,10 +201,6 @@ export default async function QuestoesPage({
         })
       : initialLogsRaw;
 
-  const idsWithCode = await getLogIdsWithSolutionCode(
-    problemLogsRaw.map((log) => log.id)
-  );
-
   const initialProblems: ProblemLogItem[] = problemLogsRaw.map((log) => ({
     id: log.id,
     userId: log.userId,
@@ -217,7 +213,7 @@ export default async function QuestoesPage({
     solved: log.solved,
     notes: log.notes,
     solutionUrl: log.solutionUrl,
-    hasSolutionCode: idsWithCode.has(log.id),
+    hasSolutionCode: log.hasSolutionCode,
     needsReview: log.needsReview,
     reviewedAt: log.reviewedAt ? log.reviewedAt.toISOString() : null,
     attemptCount: log.attemptCount,

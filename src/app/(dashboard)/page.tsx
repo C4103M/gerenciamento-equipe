@@ -391,6 +391,7 @@ export default async function DashboardPage({
                   <span>Membro: {selectedMember.name}</span>
                   <Link
                     href={buildDashboardHref(periodFilter, null)}
+                    prefetch={false}
                     scroll={false}
                     className="text-indigo-300 underline hover:text-white"
                   >
@@ -407,6 +408,7 @@ export default async function DashboardPage({
                       { preset: "all" },
                       selectedMember?.id
                     )}
+                    prefetch={false}
                     scroll={false}
                     className="text-indigo-300 underline hover:text-white"
                   >
@@ -438,6 +440,7 @@ export default async function DashboardPage({
       >
         <Link
           href={solvedCardHref}
+          prefetch={false}
           className="group rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 transition-colors hover:border-emerald-500/40 hover:bg-zinc-900"
         >
           <div className="flex items-center justify-between gap-2">
@@ -469,6 +472,7 @@ export default async function DashboardPage({
 
         <Link
           href={reviewCardHref}
+          prefetch={false}
           className="group rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 transition-colors hover:border-amber-500/40 hover:bg-zinc-900"
         >
           <div className="flex items-center justify-between gap-2">
@@ -494,6 +498,7 @@ export default async function DashboardPage({
 
         <Link
           href={proposalsCardHref}
+          prefetch={false}
           className="group rounded-2xl border border-zinc-800 bg-zinc-900/70 p-5 transition-colors hover:border-indigo-500/40 hover:bg-zinc-900"
         >
           <div className="flex items-center justify-between gap-2">
@@ -658,6 +663,7 @@ export default async function DashboardPage({
                     topicId: topic.id,
                     period: periodFilter,
                   })}
+                  prefetch={false}
                   className="block space-y-1.5 rounded-xl border border-zinc-800 bg-zinc-950/70 px-3.5 py-2.5 transition-colors hover:border-zinc-700 hover:bg-zinc-900/80"
                 >
                   {innerContent}
@@ -686,6 +692,7 @@ export default async function DashboardPage({
             </div>
             <Link
               href={allLogsHref}
+              prefetch={false}
               className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-indigo-400 transition-colors hover:text-indigo-300"
             >
               <span>Ver todas</span>
@@ -702,6 +709,7 @@ export default async function DashboardPage({
                 >
                   <Link
                     href={`/questoes/${log.id}`}
+                    prefetch={false}
                     aria-label={`Abrir overview de ${log.title}`}
                     className="absolute inset-0 z-10 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
                   />
@@ -826,6 +834,7 @@ export default async function DashboardPage({
               {isPeriodFiltered ? (
                 <Link
                   href={buildDashboardHref({ preset: "all" }, selectedMember?.id)}
+                  prefetch={false}
                   scroll={false}
                   className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 transition-colors hover:border-indigo-500/50 hover:bg-zinc-800 hover:text-white"
                 >

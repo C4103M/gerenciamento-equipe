@@ -444,6 +444,7 @@ export function RevisaoClient({
                 >
                   <Link
                     href={`/questoes/${item.id}`}
+                    prefetch={false}
                     aria-label={`Abrir overview de ${item.title}`}
                     className="absolute inset-0 z-10 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
                   />
@@ -604,7 +605,6 @@ export function RevisaoClient({
           onClose={() => setResolvingProblem(null)}
           onResolved={() => {
             setResolvingProblem(null);
-            router.refresh();
           }}
         />
       ) : null}

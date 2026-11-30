@@ -22,7 +22,6 @@ import {
   Zap,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import type {
   BatchCommitSummary,
@@ -205,8 +204,6 @@ function LeetCodeSyncContent({
   members,
   topics,
 }: Omit<LeetCodeSyncModalProps, "open">) {
-  const router = useRouter();
-
   const membersWithHandle = useMemo(
     () => members.filter((m) => Boolean(m.lcHandle?.trim())),
     [members]
@@ -483,7 +480,6 @@ function LeetCodeSyncContent({
       }
 
       setExecutionResults(results);
-      router.refresh();
       setStep("summary");
     } catch {
       setGlobalError(
@@ -536,7 +532,6 @@ function LeetCodeSyncContent({
       }
 
       setExecutionResults(results);
-      router.refresh();
       setStep("summary");
     } catch {
       setGlobalError("Erro ao importar as questões selecionadas.");

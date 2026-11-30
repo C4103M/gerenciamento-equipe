@@ -199,7 +199,10 @@ function logPriority(log: {
   return 1;
 }
 
-export async function lookupCodeforcesProblemAction(rawInput: string): Promise<{
+export async function lookupCodeforcesProblemAction(
+  rawInput: string,
+  options?: { includeUserSubmission?: boolean }
+): Promise<{
   data?: CodeforcesLookupResult;
   error?: string;
 }> {
@@ -236,7 +239,7 @@ export async function lookupCodeforcesProblemAction(rawInput: string): Promise<{
   let userSolutionUrl: string | null = null;
   let solutionLookupError: string | null = null;
 
-  if (cfHandle) {
+  if (options?.includeUserSubmission !== false && cfHandle) {
     const groupCode = extractCodeforcesGroupCode(rawInput, problem.contestId);
     const submissionRes = await fetchUserCodeforcesAcceptedSubmission(
       cfHandle,

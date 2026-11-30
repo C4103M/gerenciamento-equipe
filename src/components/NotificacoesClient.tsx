@@ -36,7 +36,6 @@ export function NotificacoesClient({ notifications }: NotificacoesClientProps) {
     if (unreadCount === 0) return;
     startTransition(async () => {
       await markAllNotificationsReadAction();
-      router.refresh();
     });
   }
 

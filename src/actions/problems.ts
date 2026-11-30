@@ -2,6 +2,7 @@
 
 import type { Difficulty } from "@prisma/client";
 import { revalidatePath, updateTag } from "next/cache";
+import { after } from "next/server";
 import { requireTeamMember } from "@/lib/auth";
 import { CACHE_TAGS } from "@/lib/cache";
 import { parseCodeforcesRef } from "@/lib/codeforces";
@@ -9,7 +10,10 @@ import { parseLeetCodeRef } from "@/lib/leetcode";
 import { detectPlatform } from "@/lib/platform";
 import { prisma } from "@/lib/prisma";
 import { syncMatchingProposalsForLog } from "@/lib/proposal-sync";
-import { resolveSubmittedSolution } from "@/lib/solutions";
+import {
+  backfillCodeforcesSolutionUrl,
+  resolveSubmittedSolution,
+} from "@/lib/solutions";
 import { sanitizeHttpUrl } from "@/lib/url";
 import type { SolutionAttachMode } from "@/types";
 
@@ -104,6 +108,7 @@ export async function createProblemLogAction(input: ProblemLogInput): Promise<{
     solutionUrl: input.solutionUrl,
     solutionCode: input.solutionCode,
     allowAutoResolve: input.allowAutoSolutionLink,
+    deferAutoResolve: true,
   });
   if (solutionCheck.error) {
     return { error: solutionCheck.error };
@@ -156,6 +161,13 @@ export async function createProblemLogAction(input: ProblemLogInput): Promise<{
     revalidatePath("/notificacoes");
   }
   revalidatePath("/membros");
+
+  const deferredCf = solutionCheck.deferredCfAutoResolve;
+  if (deferredCf) {
+    after(async () => {
+      await backfillCodeforcesSolutionUrl(created.id, deferredCf);
+    });
+  }
 
   return { id: created.id };
 }
@@ -217,6 +229,7 @@ export async function updateProblemLogAction(
     solutionUrl: input.solutionUrl,
     solutionCode: input.solutionCode,
     allowAutoResolve: input.allowAutoSolutionLink,
+    deferAutoResolve: true,
   });
   if (solutionCheck.error) {
     return { error: solutionCheck.error };
@@ -281,6 +294,13 @@ export async function updateProblemLogAction(
   }
   revalidatePath("/membros");
 
+  const deferredCf = solutionCheck.deferredCfAutoResolve;
+  if (deferredCf) {
+    after(async () => {
+      await backfillCodeforcesSolutionUrl(id, deferredCf);
+    });
+  }
+
   return {};
 }
 
@@ -329,6 +349,7 @@ export async function resolveReviewProblemAction(
     solutionUrl: params.solutionUrl,
     solutionCode: params.solutionCode,
     allowAutoResolve: params.allowAutoSolutionLink,
+    deferAutoResolve: true,
   });
   if (solutionCheck.error) {
     return { error: solutionCheck.error };
@@ -377,6 +398,13 @@ export async function resolveReviewProblemAction(
   revalidatePath("/propostos");
   revalidatePath("/notificacoes");
   revalidatePath("/membros");
+
+  const deferredCf = solutionCheck.deferredCfAutoResolve;
+  if (deferredCf) {
+    after(async () => {
+      await backfillCodeforcesSolutionUrl(id, deferredCf);
+    });
+  }
 
   return {};
 }

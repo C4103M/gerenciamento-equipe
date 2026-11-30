@@ -105,6 +105,7 @@ export function DashboardMemberGrid({
 
           <Link
             href="/membros"
+            prefetch={false}
             className="inline-flex items-center gap-1 text-xs font-medium text-indigo-400 transition-colors hover:text-indigo-300"
           >
             <span>Gerenciar equipe & perfil</span>

@@ -20,7 +20,6 @@ import {
   Zap,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import {
   type BatchCommitSummary,
@@ -192,8 +191,6 @@ function CodeforcesSyncContent({
   members,
   topics,
 }: Omit<CodeforcesSyncModalProps, "open">) {
-  const router = useRouter();
-
   const membersWithHandle = useMemo(
     () => members.filter((m) => Boolean(m.cfHandle?.trim())),
     [members]
@@ -464,7 +461,6 @@ function CodeforcesSyncContent({
       }
 
       setExecutionResults(results);
-      router.refresh();
       setStep("summary");
     } catch {
       setGlobalError(
@@ -517,7 +513,6 @@ function CodeforcesSyncContent({
       }
 
       setExecutionResults(results);
-      router.refresh();
       setStep("summary");
     } catch {
       setGlobalError("Erro ao importar as questões selecionadas.");

@@ -18,7 +18,6 @@ import {
   XCircle,
 } from "lucide-react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import {
   deleteProposalAction,
@@ -102,8 +101,6 @@ export function PropostosClient({
   initialMemberId = "ALL",
   highlightId,
 }: PropostosClientProps) {
-  const router = useRouter();
-
   const [activeTab, setActiveTab] = useState<ProposalsTab>(() =>
     resolveInitialTab(initialTab)
   );
@@ -186,7 +183,6 @@ export function PropostosClient({
         setActionError(result.error);
         return;
       }
-      router.refresh();
     } catch {
       setActionError("Não foi possível marcar a proposta como visualizada.");
     } finally {
@@ -200,9 +196,7 @@ export function PropostosClient({
       proposal.proposerId !== proposal.assigneeId &&
       proposal.status === "PENDENTE"
     ) {
-      void markProposalViewedAction(proposal.id).then(() => {
-        router.refresh();
-      });
+      void markProposalViewedAction(proposal.id);
     }
   }
 
@@ -217,7 +211,6 @@ export function PropostosClient({
         setActionError(result.error);
         return;
       }
-      router.refresh();
     } catch {
       setActionError("Não foi possível descartar a proposta.");
     } finally {
@@ -234,7 +227,6 @@ export function PropostosClient({
         setActionError(result.error);
         return;
       }
-      router.refresh();
     } catch {
       setActionError("Não foi possível remover a proposta.");
     } finally {
@@ -511,6 +503,7 @@ export function PropostosClient({
               >
                 <Link
                   href={`/questoes/${proposal.resultingLogId ?? proposal.id}`}
+                  prefetch={false}
                   onClick={() => handleProblemLinkClick(proposal)}
                   aria-label={`Abrir overview de ${proposal.title}`}
                   className="absolute inset-0 z-10 rounded-2xl focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
@@ -759,7 +752,6 @@ export function PropostosClient({
           onClose={() => setStatusModal(null)}
           onCompleted={() => {
             setStatusModal(null);
-            router.refresh();
           }}
         />
       ) : null}

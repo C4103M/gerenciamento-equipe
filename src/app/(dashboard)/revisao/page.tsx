@@ -133,6 +133,7 @@ export default async function RevisaoPage({
   ] = await Promise.all([
     prisma.problemLog.findMany({
       where: initialWhere,
+      relationLoadStrategy: "join",
       select: reviewSelect,
       orderBy: { createdAt: "asc" },
       take: PAGE_SIZE,
@@ -181,6 +182,7 @@ export default async function RevisaoPage({
     ? await Promise.all([
         prisma.problemLog.findMany({
           where: effectiveWhere,
+          relationLoadStrategy: "join",
           select: reviewSelect,
           orderBy: { createdAt: "asc" },
           take: PAGE_SIZE,
@@ -197,6 +199,7 @@ export default async function RevisaoPage({
     requestedPage > totalPages && filteredCount > 0
       ? await prisma.problemLog.findMany({
           where: effectiveWhere,
+          relationLoadStrategy: "join",
           select: reviewSelect,
           orderBy: { createdAt: "asc" },
           take: PAGE_SIZE,

@@ -174,6 +174,7 @@ export default async function QuestoesPage({
     await Promise.all([
       prisma.problemLog.findMany({
         where,
+        relationLoadStrategy: "join",
         select: PROBLEM_LOG_SELECT,
         orderBy: { createdAt: "desc" },
         take: PAGE_SIZE,
@@ -194,6 +195,7 @@ export default async function QuestoesPage({
     requestedPage > totalPages && filteredCount > 0
       ? await prisma.problemLog.findMany({
           where,
+          relationLoadStrategy: "join",
           select: PROBLEM_LOG_SELECT,
           orderBy: { createdAt: "desc" },
           take: PAGE_SIZE,

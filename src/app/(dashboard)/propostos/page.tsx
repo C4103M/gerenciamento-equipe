@@ -179,6 +179,7 @@ export default async function PropostosPage({
   const [initialProposalsRaw, aggRows, topics] = await Promise.all([
     prisma.proposedProblem.findMany({
       where,
+      relationLoadStrategy: "join",
       select: PROPOSAL_SELECT,
       orderBy: { createdAt: "desc" },
       take: PAGE_SIZE,
@@ -251,6 +252,7 @@ export default async function PropostosPage({
     requestedPage > totalPages && filteredCount > 0
       ? await prisma.proposedProblem.findMany({
           where,
+          relationLoadStrategy: "join",
           select: PROPOSAL_SELECT,
           orderBy: { createdAt: "desc" },
           take: PAGE_SIZE,
@@ -266,6 +268,7 @@ export default async function PropostosPage({
         teamId: currentUser.teamId,
         ...where,
       },
+      relationLoadStrategy: "join",
       select: PROPOSAL_SELECT,
     });
     if (highlighted) {

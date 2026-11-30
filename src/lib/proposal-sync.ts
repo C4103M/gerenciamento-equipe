@@ -129,18 +129,38 @@ export async function syncMatchingProposalsForLog(params: {
   }
 
   const now = new Date();
-  await Promise.all(
-    proposalsToCommit.map((proposal) =>
-      prisma.proposedProblem.update({
-        where: { id: proposal.id },
+  const idsWithoutViewedAt = proposalsToCommit
+    .filter((proposal) => proposal.viewedAt === null)
+    .map((proposal) => proposal.id);
+  const idsWithViewedAt = proposalsToCommit
+    .filter((proposal) => proposal.viewedAt !== null)
+    .map((proposal) => proposal.id);
+
+  const updateOps: Array<Promise<unknown>> = [];
+  if (idsWithoutViewedAt.length > 0) {
+    updateOps.push(
+      prisma.proposedProblem.updateMany({
+        where: { id: { in: idsWithoutViewedAt } },
         data: {
           status: targetStatus,
           resultingLogId: params.logId,
-          viewedAt: proposal.viewedAt ?? now,
+          viewedAt: now,
         },
       })
-    )
-  );
+    );
+  }
+  if (idsWithViewedAt.length > 0) {
+    updateOps.push(
+      prisma.proposedProblem.updateMany({
+        where: { id: { in: idsWithViewedAt } },
+        data: {
+          status: targetStatus,
+          resultingLogId: params.logId,
+        },
+      })
+    );
+  }
+  await Promise.all(updateOps);
 
   const statusChangedProposals = proposalsToCommit.filter(
     (proposal) =>

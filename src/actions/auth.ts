@@ -268,6 +268,7 @@ export async function activateAccountAction(
     teamId: updatedUser.teamId,
   });
 
+  updateTag(CACHE_TAGS.userProfile(updatedUser.id));
   if (updatedUser.teamId) {
     updateTag(CACHE_TAGS.teamMembers(updatedUser.teamId));
   }
@@ -362,6 +363,7 @@ export async function updateProfileAction(
     teamId: updated.teamId,
   });
 
+  updateTag(CACHE_TAGS.userProfile(updated.id));
   updateTag(CACHE_TAGS.userNav(updated.id));
   if (updated.teamId) {
     updateTag(CACHE_TAGS.teamMembers(updated.teamId));

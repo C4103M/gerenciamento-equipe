@@ -1,13 +1,19 @@
-import { Prisma } from "@prisma/client";
+import { Prisma, type UserRole } from "@prisma/client";
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import type { MemberSummary, NotificationItem, TopicItem } from "@/types";
+import type {
+  MemberSummary,
+  NotificationItem,
+  TeamSummary,
+  TopicItem,
+} from "@/types";
 
 export const CACHE_TAGS = {
   topics: "topics",
   teamMembers: (teamId: string) => `team-members:${teamId}`,
   teamStats: (teamId: string) => `team-stats:${teamId}`,
   userNav: (userId: string) => `user-nav:${userId}`,
+  userProfile: (userId: string) => `user-profile:${userId}`,
 } as const;
 
 export interface UserNavData {
@@ -209,6 +215,71 @@ function buildPeriodSqlCondition(
     return Prisma.sql`AND (${reviewedCol} >= ${start} OR (${reviewedCol} IS NULL AND ${createdCol} >= ${start}))`;
   }
   return Prisma.sql`AND (${reviewedCol} <= ${end!} OR (${reviewedCol} IS NULL AND ${createdCol} <= ${end!}))`;
+}
+
+export interface CachedUserProfile {
+  id: string;
+  name: string;
+  email: string;
+  role: UserRole;
+  teamId: string | null;
+  cfHandle: string | null;
+  lcHandle: string | null;
+  avatarColor: string;
+  createdAt: string;
+  team: TeamSummary | null;
+}
+
+/** Cached authenticated user profile + team summary, invalidated on user/team updates. */
+export async function getCachedUserProfile(
+  userId: string,
+  sessionTeamId: string | null
+): Promise<CachedUserProfile | null> {
+  const tags = [
+    CACHE_TAGS.userProfile(userId),
+    ...(sessionTeamId ? [CACHE_TAGS.teamMembers(sessionTeamId)] : []),
+  ];
+
+  return unstable_cache(
+    async (): Promise<CachedUserProfile | null> => {
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          name: true,
+          email: true,
+          role: true,
+          teamId: true,
+          cfHandle: true,
+          lcHandle: true,
+          avatarColor: true,
+          createdAt: true,
+          team: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              inviteCode: true,
+              description: true,
+              maxMembers: true,
+            },
+          },
+        },
+      });
+
+      if (!user) return null;
+
+      return {
+        ...user,
+        createdAt: user.createdAt.toISOString(),
+      };
+    },
+    ["user-profile", userId, sessionTeamId ?? "no-team"],
+    {
+      tags,
+      revalidate: 60,
+    }
+  )();
 }
 
 /** Cached SQL aggregation of per-member and per-topic problem stats for a team. */

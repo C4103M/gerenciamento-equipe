@@ -412,6 +412,7 @@ export async function assignUserTeamAction(
     updateTag(CACHE_TAGS.teamMembers(teamId));
     updateTag(CACHE_TAGS.teamStats(teamId));
   }
+  updateTag(CACHE_TAGS.userProfile(targetUser.id));
   updateTag(CACHE_TAGS.userNav(targetUser.id));
 
   revalidatePath("/admin");
@@ -460,6 +461,7 @@ export async function toggleUserRoleAction(
     });
   }
 
+  updateTag(CACHE_TAGS.userProfile(targetUser.id));
   updateTag(CACHE_TAGS.userNav(targetUser.id));
   if (targetUser.teamId) {
     updateTag(CACHE_TAGS.teamMembers(targetUser.teamId));

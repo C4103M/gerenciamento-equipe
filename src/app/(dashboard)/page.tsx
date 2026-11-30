@@ -114,6 +114,7 @@ export default async function DashboardPage({
       },
       orderBy: { createdAt: "desc" },
       take: 8,
+      relationLoadStrategy: "join",
       select: LATEST_LOG_SELECT,
     }),
     prisma.proposedProblem.count({
@@ -136,6 +137,7 @@ export default async function DashboardPage({
             where: { teamId: currentUser.teamId, ...periodWhere },
             orderBy: { createdAt: "desc" },
             take: 8,
+            relationLoadStrategy: "join",
             select: LATEST_LOG_SELECT,
           }),
           prisma.proposedProblem.count({

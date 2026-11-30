@@ -167,6 +167,7 @@ export default async function ProblemOverviewPage({
         teamId: currentUser.teamId,
         OR: logOrConditions,
       },
+      relationLoadStrategy: "join",
       select: OVERVIEW_LOG_SELECT,
       orderBy: [{ solved: "desc" }, { createdAt: "desc" }],
     }),
@@ -195,6 +196,7 @@ export default async function ProblemOverviewPage({
       teamId: currentUser.teamId,
       OR: proposalOrConditions,
     },
+    relationLoadStrategy: "join",
     select: {
       id: true,
       proposerId: true,

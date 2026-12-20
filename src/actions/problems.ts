@@ -24,7 +24,9 @@ export interface ProblemLogInput {
   title: string;
   url: string;
   topicIds: string[];
-  perceivedDifficulty: Difficulty;
+  perceivedDifficulty?: Difficulty | null;
+  hideTopicsUntilSolved?: boolean;
+  hideDifficultyUntilSolved?: boolean;
   solved: boolean;
   needsReview?: boolean;
   notes?: string;
@@ -91,9 +93,6 @@ export async function createProblemLogAction(input: ProblemLogInput): Promise<{
       error: "Informe um link válido (http:// ou https://) para a questão.",
     };
   }
-  if (topicIds.length === 0) {
-    return { error: "Selecione pelo menos 1 tópico." };
-  }
   if (notes && notes.length > MAX_NOTES_LENGTH) {
     return {
       error: `As observações não podem exceder ${MAX_NOTES_LENGTH} caracteres.`,
@@ -126,7 +125,9 @@ export async function createProblemLogAction(input: ProblemLogInput): Promise<{
       platform,
       externalId: ref.externalId,
       externalRating,
-      perceivedDifficulty: input.perceivedDifficulty,
+      perceivedDifficulty: input.perceivedDifficulty ?? null,
+      hideTopicsUntilSolved: Boolean(input.hideTopicsUntilSolved),
+      hideDifficultyUntilSolved: Boolean(input.hideDifficultyUntilSolved),
       solved: input.solved,
       needsReview,
       attemptCount,
@@ -187,6 +188,10 @@ export async function updateProblemLogAction(
       reviewedAt: true,
       externalId: true,
       externalRating: true,
+      hideTopicsUntilSolved: true,
+      hideDifficultyUntilSolved: true,
+      perceivedDifficulty: true,
+      solved: true,
     },
   });
 
@@ -212,9 +217,6 @@ export async function updateProblemLogAction(
     return {
       error: "Informe um link válido (http:// ou https://) para a questão.",
     };
-  }
-  if (topicIds.length === 0) {
-    return { error: "Selecione pelo menos 1 tópico." };
   }
   if (notes && notes.length > MAX_NOTES_LENGTH) {
     return {
@@ -257,7 +259,10 @@ export async function updateProblemLogAction(
       platform,
       externalId: ref.externalId,
       externalRating,
-      perceivedDifficulty: input.perceivedDifficulty,
+      perceivedDifficulty: existing.hideDifficultyUntilSolved && !existing.solved && input.perceivedDifficulty == null
+        ? existing.perceivedDifficulty : input.perceivedDifficulty ?? null,
+      hideTopicsUntilSolved: Boolean(input.hideTopicsUntilSolved),
+      hideDifficultyUntilSolved: Boolean(input.hideDifficultyUntilSolved),
       solved: input.solved,
       needsReview,
       reviewedAt: input.solved && !needsReview ? existing.reviewedAt : null,
@@ -270,9 +275,9 @@ export async function updateProblemLogAction(
             hasSolutionCode: Boolean(solutionCheck.solutionCode),
           }
         : {}),
-      topics: {
-        set: topicIds.map((topicId) => ({ id: topicId })),
-      },
+      ...(topicIds.length > 0 || !(existing.hideTopicsUntilSolved && !existing.solved)
+        ? { topics: { set: topicIds.map((topicId) => ({ id: topicId })) } }
+        : {}),
     },
   });
 
@@ -311,7 +316,7 @@ export async function updateProblemLogAction(
 export async function resolveReviewProblemAction(
   id: string,
   params: {
-    perceivedDifficulty: Difficulty;
+    perceivedDifficulty?: Difficulty | null;
     notes?: string;
     attemptCount?: number;
     solutionMode?: SolutionAttachMode;
@@ -330,6 +335,8 @@ export async function resolveReviewProblemAction(
       url: true,
       externalId: true,
       notes: true,
+      hideDifficultyUntilSolved: true,
+      perceivedDifficulty: true,
       fromProposals: {
         select: { id: true },
       },
@@ -378,7 +385,7 @@ export async function resolveReviewProblemAction(
       attemptCount: hasExplicitAttemptCount
         ? Math.floor(params.attemptCount!)
         : { increment: 1 },
-      perceivedDifficulty: params.perceivedDifficulty,
+      perceivedDifficulty: params.perceivedDifficulty ?? (existing.hideDifficultyUntilSolved ? existing.perceivedDifficulty : null),
       notes: trimmedNotes || existing.notes,
       solutionUrl: solutionCheck.solutionUrl,
       ...(solutionCheck.updateSolutionCode

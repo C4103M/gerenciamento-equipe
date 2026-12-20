@@ -1,12 +1,13 @@
 import { PrismaClient, UserRole } from '@prisma/client'
 import bcrypt from 'bcryptjs'
+import { additionalDefaultTopics } from '../src/lib/additional-default-topics'
 
 const prisma = new PrismaClient()
 
 async function main() {
   console.log('🌱 Starting database seeding...')
 
-  // 1. Upsert 20 classic competitive programming topics (global across all teams)
+  // Default topics are shared across all teams.
   const topicsData = [
     { name: 'Matemática Computacional', slug: 'matematica-computacional', color: '#38bdf8', isDefault: true },
     { name: 'Pilha', slug: 'pilha', color: '#818cf8', isDefault: true },
@@ -32,14 +33,14 @@ async function main() {
     { name: 'Ordenação', slug: 'ordenacao', color: '#f59e0b', isDefault: true },
   ]
 
-  for (const t of topicsData) {
+  for (const t of [...topicsData, ...additionalDefaultTopics]) {
     await prisma.topic.upsert({
       where: { slug: t.slug },
       update: { name: t.name, color: t.color, isDefault: t.isDefault },
       create: t,
     })
   }
-  console.log(`✅ Upserted ${topicsData.length} default topics.`)
+  console.log(`✅ Upserted ${topicsData.length + additionalDefaultTopics.length} default topics.`)
 
   // 2. Upsert single Global System Administrator (no mocked teams/members/logs)
   const adminEmail = (process.env.ADMIN_EMAIL || 'admin@sistema.dev').trim().toLowerCase()

@@ -8,6 +8,7 @@ import {
   parsePeriodSearchParams,
 } from "@/lib/period";
 import { prisma } from "@/lib/prisma";
+import { visibleLogDifficulty, visibleLogTopics } from "@/lib/proposal-details";
 import type { MemberSummary, ProblemLogItem, TopicItem } from "@/types";
 
 export const metadata: Metadata = {
@@ -59,6 +60,8 @@ const PROBLEM_LOG_SELECT = {
   externalId: true,
   externalRating: true,
   perceivedDifficulty: true,
+  hideTopicsUntilSolved: true,
+  hideDifficultyUntilSolved: true,
   solved: true,
   notes: true,
   solutionUrl: true,
@@ -139,13 +142,13 @@ export default async function QuestoesPage({
     andConditions.push({ userId: member });
   }
   if (topic !== "ALL") {
-    andConditions.push({ topics: { some: { id: topic } } });
+    andConditions.push({ topics: { some: { id: topic } }, OR: [{ hideTopicsUntilSolved: false }, { solved: true }] });
   }
   if (platform !== "ALL") {
     andConditions.push({ platform });
   }
   if (difficulty !== "ALL") {
-    andConditions.push({ perceivedDifficulty: difficulty });
+    andConditions.push({ perceivedDifficulty: difficulty, OR: [{ hideDifficultyUntilSolved: false }, { solved: true }] });
   }
   if (status === "SOLVED") {
     andConditions.push({ solved: true });
@@ -210,8 +213,10 @@ export default async function QuestoesPage({
     url: log.url,
     platform: log.platform,
     externalId: log.externalId,
-    externalRating: log.externalRating,
-    perceivedDifficulty: log.perceivedDifficulty,
+    externalRating: log.hideDifficultyUntilSolved && !log.solved ? null : log.externalRating,
+    perceivedDifficulty: visibleLogDifficulty(log),
+    hideDifficultyUntilSolved: log.hideDifficultyUntilSolved,
+    hideTopicsUntilSolved: log.hideTopicsUntilSolved,
     solved: log.solved,
     notes: log.notes,
     solutionUrl: log.solutionUrl,
@@ -230,7 +235,7 @@ export default async function QuestoesPage({
         ? log.user.lcLastSyncedAt.toISOString()
         : null,
     },
-    topics: log.topics,
+    topics: visibleLogTopics(log),
   }));
 
   const serializedTopics: TopicItem[] = topics;

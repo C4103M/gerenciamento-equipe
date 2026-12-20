@@ -13,6 +13,7 @@ import { getCachedTeamMembers, getCachedTopics } from "@/lib/cache";
 import { parseCodeforcesRef } from "@/lib/codeforces";
 import { parseLeetCodeRef } from "@/lib/leetcode";
 import { prisma } from "@/lib/prisma";
+import { visibleLogDifficulty, visibleLogTopics, visibleProposalDetails } from "@/lib/proposal-details";
 import type { TopicItem } from "@/types";
 
 const MEMBER_SELECT = {
@@ -42,6 +43,8 @@ const OVERVIEW_LOG_SELECT = {
   externalId: true,
   externalRating: true,
   perceivedDifficulty: true,
+  hideTopicsUntilSolved: true,
+  hideDifficultyUntilSolved: true,
   solved: true,
   notes: true,
   solutionUrl: true,
@@ -85,6 +88,9 @@ const getAnchorProblem = cache(async (id: string, teamId: string) => {
       platform: true,
       externalId: true,
       resultingLogId: true,
+      hideDetailsUntilSolved: true,
+      hideTopicsUntilSolved: true,
+      status: true,
       topics: { select: TOPIC_SELECT, orderBy: { name: "asc" } },
     },
   });
@@ -205,6 +211,8 @@ export default async function ProblemOverviewPage({
       url: true,
       platform: true,
       suggestedDifficulty: true,
+      hideDetailsUntilSolved: true,
+      hideTopicsUntilSolved: true,
       message: true,
       status: true,
       resultingLogId: true,
@@ -233,8 +241,10 @@ export default async function ProblemOverviewPage({
     url: log.url,
     platform: log.platform,
     externalId: log.externalId,
-    externalRating: log.externalRating,
-    perceivedDifficulty: log.perceivedDifficulty,
+    externalRating: log.hideDifficultyUntilSolved && !log.solved ? null : log.externalRating,
+    perceivedDifficulty: visibleLogDifficulty(log),
+    hideDifficultyUntilSolved: log.hideDifficultyUntilSolved,
+    hideTopicsUntilSolved: log.hideTopicsUntilSolved,
     solved: log.solved,
     notes: log.notes,
     solutionUrl: log.solutionUrl,
@@ -253,7 +263,7 @@ export default async function ProblemOverviewPage({
         ? log.user.lcLastSyncedAt.toISOString()
         : null,
     },
-    topics: log.topics,
+    topics: visibleLogTopics(log),
   }));
 
   const proposals: OverviewProposalItem[] = proposalsRaw.map((p) => ({
@@ -263,7 +273,9 @@ export default async function ProblemOverviewPage({
     title: p.title,
     url: p.url,
     platform: p.platform,
-    suggestedDifficulty: p.suggestedDifficulty,
+    ...visibleProposalDetails(p),
+    hideDetailsUntilSolved: p.hideDetailsUntilSolved,
+    hideTopicsUntilSolved: p.hideTopicsUntilSolved,
     message: p.message,
     status: p.status,
     resultingLogId: p.resultingLogId,
@@ -290,13 +302,9 @@ export default async function ProblemOverviewPage({
         ? p.assignee.lcLastSyncedAt.toISOString()
         : null,
     },
-    topics: p.topics,
   }));
 
   const combinedTopicsMap = new Map<string, TopicItem>();
-  for (const t of anchor.topics) {
-    combinedTopicsMap.set(t.id, t);
-  }
   for (const log of logs) {
     for (const t of log.topics) {
       combinedTopicsMap.set(t.id, t);
@@ -318,11 +326,7 @@ export default async function ProblemOverviewPage({
     url: anchorLog?.url ?? matchedLogsRaw[0]?.url ?? anchor.url,
     platform: anchorLog?.platform ?? matchedLogsRaw[0]?.platform ?? anchor.platform,
     externalId: canonicalExternalId,
-    externalRating:
-      anchorLog?.externalRating ??
-      matchedLogsRaw.find((log) => log.externalRating !== null)
-        ?.externalRating ??
-      null,
+    externalRating: logs.find((log) => log.externalRating !== null)?.externalRating ?? null,
     topics: combinedTopics,
   };
 

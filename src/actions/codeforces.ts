@@ -60,7 +60,7 @@ export interface SyncPreviewItem {
   solved: boolean;
   needsReview: boolean;
   attemptCount: number;
-  perceivedDifficulty: Difficulty;
+  perceivedDifficulty: Difficulty | null;
   topicIds: string[];
   activityAt: string;
   existingLogId: string | null;
@@ -92,7 +92,7 @@ export interface SyncCommitItem {
   solved: boolean;
   needsReview: boolean;
   attemptCount: number;
-  perceivedDifficulty: Difficulty;
+  perceivedDifficulty: Difficulty | null;
   topicIds: string[];
   activityAt: string;
   existingLogId: string | null;
@@ -377,6 +377,7 @@ export async function previewMemberCodeforcesSyncAction(params: {
         externalId: true,
         externalRating: true,
         perceivedDifficulty: true,
+        hideTopicsUntilSolved: true,
         solved: true,
         needsReview: true,
         attemptCount: true,
@@ -400,6 +401,7 @@ export async function previewMemberCodeforcesSyncAction(params: {
         externalId: true,
         status: true,
         suggestedDifficulty: true,
+        hideDetailsUntilSolved: true,
         proposer: { select: { name: true } },
       },
     }),
@@ -476,7 +478,7 @@ export async function previewMemberCodeforcesSyncAction(params: {
     );
     const difficultyFromRating: Difficulty =
       mapCfRatingToDifficulty(item.rating) ??
-      matchingRaw[0]?.suggestedDifficulty ??
+      (matchingRaw[0]?.hideDetailsUntilSolved ? null : matchingRaw[0]?.suggestedDifficulty) ??
       "MEDIO";
 
     if (!existingLog) {
@@ -540,8 +542,9 @@ export async function previewMemberCodeforcesSyncAction(params: {
       continue;
     }
 
-    const existingTopicIds =
-      existingLog.topics.length > 0
+    const existingTopicIds = existingLog.hideTopicsUntilSolved && !existingLog.solved
+      ? []
+      : existingLog.topics.length > 0
         ? existingLog.topics.map((t) => t.id)
         : mappedTopics;
 
@@ -852,8 +855,6 @@ export async function commitMemberCodeforcesSyncBatchAction(params: {
     ]);
 
     const validTopicIds = new Set(allTopics.map((t) => t.id));
-    const fallbackTopic =
-      allTopics.find((t) => t.slug === "implementacao-ad-hoc") ?? allTopics[0];
 
     const existingByExternalId = new Map<
       string,
@@ -1001,9 +1002,6 @@ export async function commitMemberCodeforcesSyncBatchAction(params: {
           const cleanTopics = Array.from(new Set(item.topicIds)).filter((id) =>
             validTopicIds.has(id)
           );
-          if (cleanTopics.length === 0 && fallbackTopic) {
-            cleanTopics.push(fallbackTopic.id);
-          }
 
           const attemptCount = Math.max(1, Math.floor(item.attemptCount || 1));
           const rating =

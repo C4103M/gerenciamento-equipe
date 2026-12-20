@@ -35,6 +35,7 @@ import {
   TopicBadge,
 } from "@/components/Badges";
 import { ProposeProblemModal } from "@/components/ProposeProblemModal";
+import { RevealProblemDetails } from "@/components/RevealProblemDetails";
 import { SolutionFieldsInput } from "@/components/SolutionFieldsInput";
 import { SolutionLinks } from "@/components/SolutionViewerModal";
 import { parseCodeforcesRef } from "@/lib/codeforces";
@@ -659,6 +660,9 @@ export function PropostosClient({
                       ))}
                     </div>
                   ) : null}
+                  {proposal.status !== "FEITO" && (proposal.hideTopicsUntilSolved || proposal.hideDetailsUntilSolved) ? (
+                    <RevealProblemDetails key={proposal.id} kind="proposal" id={proposal.id} />
+                  ) : null}
 
                   {proposal.message ? (
                     <div className="flex items-start gap-2 rounded-xl border border-zinc-800/80 bg-zinc-950/70 px-3.5 py-2.5 text-xs leading-relaxed text-zinc-300">
@@ -853,8 +857,8 @@ function ProposalResponseModal({
   onClose: () => void;
   onCompleted: () => void;
 }) {
-  const [perceivedDifficulty, setPerceivedDifficulty] = useState<Difficulty>(
-    proposal.suggestedDifficulty ?? "MEDIO"
+  const [perceivedDifficulty, setPerceivedDifficulty] = useState<Difficulty | null>(
+    proposal.suggestedDifficulty
   );
   const [attemptCount, setAttemptCount] = useState<number>(1);
   const [notes, setNotes] = useState("");
@@ -991,6 +995,11 @@ function ProposalResponseModal({
                 role="radiogroup"
                 aria-label="Dificuldade percebida"
               >
+                <button type="button" role="radio" aria-checked={perceivedDifficulty === null}
+                  onClick={() => setPerceivedDifficulty(null)}
+                  className={cn("rounded-lg border px-3 py-2 text-xs", perceivedDifficulty === null ? "border-indigo-500 text-indigo-300" : "border-zinc-800 text-zinc-400")}>
+                  Nenhuma
+                </button>
                 {DIFFICULTY_OPTIONS.map((diff) => {
                   const meta = DIFFICULTY_META[diff];
                   const active = perceivedDifficulty === diff;

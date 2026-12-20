@@ -32,6 +32,7 @@ import {
   TopicBadge,
 } from "@/components/Badges";
 import { SolutionFieldsInput } from "@/components/SolutionFieldsInput";
+import { RevealProblemDetails } from "@/components/RevealProblemDetails";
 import { SolutionLinks } from "@/components/SolutionViewerModal";
 import { parseCodeforcesRef } from "@/lib/codeforces";
 import { DIFFICULTY_META } from "@/lib/platform";
@@ -512,6 +513,9 @@ export function RevisaoClient({
                     ) : null}
 
                     {/* Previous notes */}
+                    {!item.solved && (item.hideTopicsUntilSolved || item.hideDifficultyUntilSolved) ? (
+                      <RevealProblemDetails key={item.id} kind="log" id={item.id} />
+                    ) : null}
                     {item.notes ? (
                       <div className="rounded-xl border border-zinc-800/80 bg-zinc-950/70 px-3.5 py-2.5 text-xs leading-relaxed text-zinc-300">
                         <span className="mr-1.5 font-semibold text-zinc-400">
@@ -621,7 +625,7 @@ function ResolveReviewModal({
   onClose: () => void;
   onResolved: () => void;
 }) {
-  const [perceivedDifficulty, setPerceivedDifficulty] = useState<Difficulty>(
+  const [perceivedDifficulty, setPerceivedDifficulty] = useState<Difficulty | null>(
     problem.perceivedDifficulty
   );
   const [attemptCount, setAttemptCount] = useState<number>(
@@ -768,6 +772,11 @@ function ResolveReviewModal({
                 role="radiogroup"
                 aria-label="Dificuldade final percebida"
               >
+                <button type="button" role="radio" aria-checked={perceivedDifficulty === null}
+                  onClick={() => setPerceivedDifficulty(null)}
+                  className={cn("rounded-lg border px-3 py-2 text-xs", perceivedDifficulty === null ? "border-indigo-500 text-indigo-300" : "border-zinc-800 text-zinc-400")}>
+                  Nenhuma
+                </button>
                 {DIFFICULTY_OPTIONS.map((diff) => {
                   const meta = DIFFICULTY_META[diff];
                   const active = perceivedDifficulty === diff;

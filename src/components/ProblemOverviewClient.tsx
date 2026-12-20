@@ -32,6 +32,7 @@ import {
   type ProblemFormPrefill,
 } from "@/components/ProblemFormModal";
 import { SolutionCodeBlock } from "@/components/SolutionCodeBlock";
+import { RevealProblemDetails } from "@/components/RevealProblemDetails";
 import { cn, formatRelativeDate } from "@/lib/utils";
 import type {
   MemberSummary,
@@ -589,6 +590,10 @@ export function ProblemOverviewClient({
                       </span>
                     </div>
 
+                    {!log.solved && (log.hideTopicsUntilSolved || log.hideDifficultyUntilSolved) ? (
+                      <RevealProblemDetails key={log.id} kind="log" id={log.id} />
+                    ) : null}
+
                     {log.notes ? (
                       <div className="flex items-start gap-2 rounded-xl border border-zinc-800/80 bg-zinc-950/70 px-3 py-2 text-xs leading-relaxed text-zinc-300">
                         <MessageSquareText
@@ -724,6 +729,10 @@ export function ProblemOverviewClient({
                       <ProposalStatusBadge status={proposal.status} />
                     </div>
                   </div>
+
+                  {proposal.status !== "FEITO" && (proposal.hideTopicsUntilSolved || proposal.hideDetailsUntilSolved) ? (
+                    <RevealProblemDetails key={proposal.id} kind="proposal" id={proposal.id} />
+                  ) : null}
 
                   {proposal.message ? (
                     <div className="flex items-start gap-2 rounded-xl border border-zinc-800/80 bg-zinc-950/70 px-3.5 py-2.5 text-xs leading-relaxed text-zinc-300">

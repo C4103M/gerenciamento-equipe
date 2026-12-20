@@ -33,8 +33,11 @@ export interface ProposeProblemInput {
   url: string;
   topicIds: string[];
   suggestedDifficulty?: Difficulty | null;
+  hideDetailsUntilSolved?: boolean;
+  hideTopicsUntilSolved?: boolean;
   message?: string;
 }
+
 
 export async function proposeProblemAction(
   input: ProposeProblemInput
@@ -66,9 +69,6 @@ export async function proposeProblemAction(
     return {
       error: "Informe um link válido (http:// ou https://) para a questão.",
     };
-  }
-  if (topicIds.length === 0) {
-    return { error: "Selecione pelo menos 1 tópico." };
   }
   if (message && message.length > MAX_MESSAGE_LENGTH) {
     return {
@@ -102,6 +102,8 @@ export async function proposeProblemAction(
           platform,
           externalId,
           suggestedDifficulty: input.suggestedDifficulty || null,
+          hideDetailsUntilSolved: Boolean(input.hideDetailsUntilSolved),
+          hideTopicsUntilSolved: Boolean(input.hideTopicsUntilSolved),
           message,
           status: "PENDENTE",
           topics: {
@@ -193,7 +195,7 @@ export async function updateProposalStatusAction(
   proposalId: string,
   params: {
     status: ProposalStatus;
-    perceivedDifficulty?: Difficulty;
+    perceivedDifficulty?: Difficulty | null;
     notes?: string;
     attemptCount?: number;
     solutionMode?: SolutionAttachMode;
@@ -248,9 +250,11 @@ export async function updateProposalStatusAction(
     return { error: resolvedSolution.error };
   }
 
-  const difficulty =
-    params.perceivedDifficulty ?? proposal.suggestedDifficulty ?? "MEDIO";
+  const difficulty = proposal.hideDetailsUntilSolved
+    ? (nextStatus === "FEITO" ? params.perceivedDifficulty ?? proposal.suggestedDifficulty : proposal.suggestedDifficulty)
+    : params.perceivedDifficulty !== undefined ? params.perceivedDifficulty : proposal.suggestedDifficulty;
   const topicIds = proposal.topics.map((t) => ({ id: t.id }));
+  const hideTopicsUntilSolved = proposal.hideTopicsUntilSolved || proposal.hideDetailsUntilSolved;
   const parsedAttemptCount =
     typeof params.attemptCount === "number" &&
     Number.isFinite(params.attemptCount) &&
@@ -372,6 +376,8 @@ export async function updateProposalStatusAction(
         data: {
           externalId: existingLog.externalId ?? canonicalExternalId,
           perceivedDifficulty: difficulty,
+          ...(hideTopicsUntilSolved ? { hideTopicsUntilSolved: true, topics: { connect: topicIds } } : {}),
+          ...(proposal.hideDetailsUntilSolved ? { hideDifficultyUntilSolved: true } : {}),
           solved,
           needsReview,
           reviewedAt: solved
@@ -410,6 +416,8 @@ export async function updateProposalStatusAction(
           platform: proposal.platform,
           externalId: canonicalExternalId,
           perceivedDifficulty: difficulty,
+          hideTopicsUntilSolved,
+          hideDifficultyUntilSolved: proposal.hideDetailsUntilSolved,
           solved,
           needsReview,
           attemptCount: parsedAttemptCount ?? 1,

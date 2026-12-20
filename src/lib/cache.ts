@@ -317,6 +317,7 @@ export async function getCachedTeamProblemStats(
           FROM "ProblemLog" p
           INNER JOIN "_ProblemLogTopics" j ON j."A" = p."id"
           WHERE p."teamId" = ${teamId}
+          AND (NOT p."hideTopicsUntilSolved" OR p."solved")
           ${periodSqlAliased}
           GROUP BY p."userId", j."B"
         `),

@@ -20,6 +20,7 @@ import {
   updateProblemLogAction,
 } from "@/actions/problems";
 import { PlatformBadge } from "@/components/Badges";
+import { ProblemHistoryNotice } from "@/components/ProblemHistoryNotice";
 import {
   type SolutionAutoLookupHint,
   SolutionFieldsInput,
@@ -41,7 +42,7 @@ export interface ProblemFormPrefill {
   externalId?: string | null;
   externalRating?: number | null;
   topicIds: string[];
-  perceivedDifficulty?: Difficulty;
+  perceivedDifficulty?: Difficulty | null;
 }
 
 export interface ProblemFormModalProps {
@@ -105,9 +106,19 @@ function ProblemFormContent({
       ? initialProblem.topics.map((t) => t.id)
       : (prefill?.topicIds ?? [])
   );
-  const [perceivedDifficulty, setPerceivedDifficulty] = useState<Difficulty>(
-    seed?.perceivedDifficulty ?? "MEDIO"
+  const [perceivedDifficulty, setPerceivedDifficulty] = useState<Difficulty | null>(
+    seed?.perceivedDifficulty ?? null
   );
+  const [hideTopicsUntilSolved, setHideTopicsUntilSolved] = useState(
+    initialProblem?.hideTopicsUntilSolved ?? false
+  );
+  const [hideDifficultyUntilSolved, setHideDifficultyUntilSolved] = useState(
+    initialProblem?.hideDifficultyUntilSolved ?? false
+  );
+  const [lookupSuggestions, setLookupSuggestions] = useState<{
+    topicIds: string[];
+    difficulty: Difficulty | null;
+  } | null>(null);
   const [attemptCount, setAttemptCount] = useState<number>(
     initialProblem?.attemptCount ?? 1
   );
@@ -254,12 +265,7 @@ function ProblemFormContent({
         setUrl(data.canonicalUrl);
         setExternalId(data.externalId);
         setExternalRating(data.rating);
-        if (data.matchedTopicIds.length > 0) {
-          setTopicIds(data.matchedTopicIds);
-        }
-        if (data.suggestedDifficulty) {
-          setPerceivedDifficulty(data.suggestedDifficulty);
-        }
+        setLookupSuggestions({ topicIds: data.matchedTopicIds, difficulty: data.suggestedDifficulty });
         setSolutionUrl(data.userSolutionUrl ?? "");
         setDismissedAutoLink(false);
         setCfLookupHint({
@@ -300,12 +306,7 @@ function ProblemFormContent({
         setUrl(data.canonicalUrl);
         setExternalId(data.externalId);
         setExternalRating(null);
-        if (data.matchedTopicIds.length > 0) {
-          setTopicIds(data.matchedTopicIds);
-        }
-        if (data.suggestedDifficulty) {
-          setPerceivedDifficulty(data.suggestedDifficulty);
-        }
+        setLookupSuggestions({ topicIds: data.matchedTopicIds, difficulty: data.suggestedDifficulty });
         setSolutionUrl("");
         setDismissedAutoLink(false);
         setCfLookupHint(null);
@@ -342,6 +343,7 @@ function ProblemFormContent({
   }
 
   function handleUrlChange(nextValue: string) {
+    setLookupSuggestions(null);
     setUrl(nextValue);
     setLookupStatus(null);
 
@@ -422,10 +424,6 @@ function ProblemFormContent({
       setError("Informe o link da questão (Codeforces, LeetCode, etc.).");
       return;
     }
-    if (topicIds.length === 0) {
-      setError("Selecione pelo menos 1 tópico.");
-      return;
-    }
 
     setIsSubmitting(true);
     try {
@@ -437,6 +435,8 @@ function ProblemFormContent({
         url,
         topicIds,
         perceivedDifficulty,
+        hideTopicsUntilSolved,
+        hideDifficultyUntilSolved,
         solved,
         needsReview: solved ? needsReview : true,
         notes,
@@ -650,6 +650,8 @@ function ProblemFormContent({
               )}
             </div>
 
+            <ProblemHistoryNotice url={url} excludeLogId={initialProblem?.id} />
+
             {/* Title */}
             <div className="space-y-1.5">
               <label
@@ -672,13 +674,34 @@ function ProblemFormContent({
             {/* Topics */}
             <div className="space-y-1.5">
               <span className="block text-sm font-medium text-zinc-200">
-                Tópicos <span className="text-rose-400">*</span>
+                Tópicos <span className="text-xs text-zinc-500">(opcional)</span>
               </span>
               <TopicSelector
                 allTopics={topics}
                 selectedIds={topicIds}
                 onChange={setTopicIds}
               />
+              {lookupSuggestions ? (
+                <button type="button" className="text-xs text-indigo-300 hover:text-indigo-200"
+                  onClick={() => {
+                    setTopicIds(lookupSuggestions.topicIds);
+                    setPerceivedDifficulty(lookupSuggestions.difficulty);
+                  }}>
+                  Aplicar sugestões de tópicos e dificuldade
+                </button>
+              ) : null}
+              <label className="flex items-center gap-2 text-xs text-zinc-300">
+                <input type="checkbox" checked={hideTopicsUntilSolved}
+                  onChange={(e) => setHideTopicsUntilSolved(e.target.checked)}
+                  className="accent-indigo-500" />
+                Esconder tópicos até resolver
+              </label>
+              <label className="flex items-center gap-2 text-xs text-zinc-300">
+                <input type="checkbox" checked={hideDifficultyUntilSolved}
+                  onChange={(e) => setHideDifficultyUntilSolved(e.target.checked)}
+                  className="accent-indigo-500" />
+                Esconder dificuldade até resolver
+              </label>
             </div>
 
             {/* Perceived Difficulty & Attempt Count */}
@@ -686,7 +709,7 @@ function ProblemFormContent({
               <div className="space-y-2 sm:col-span-8">
                 <div className="flex items-center justify-between gap-2">
                   <span className="block text-sm font-medium text-zinc-200">
-                    Dificuldade percebida
+                    Dificuldade percebida <span className="text-xs text-zinc-500">(opcional)</span>
                   </span>
                   {externalRating ? (
                     <span className="rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[11px] text-sky-300">
@@ -699,6 +722,11 @@ function ProblemFormContent({
                   role="radiogroup"
                   aria-label="Dificuldade percebida"
                 >
+                  <button type="button" role="radio" aria-checked={perceivedDifficulty === null}
+                    onClick={() => setPerceivedDifficulty(null)}
+                    className={cn("rounded-lg border px-2.5 py-2 text-xs", perceivedDifficulty === null ? "border-indigo-500 text-indigo-300" : "border-zinc-800 text-zinc-400")}>
+                    Nenhuma
+                  </button>
                   {DIFFICULTY_OPTIONS.map((diff) => {
                     const meta = DIFFICULTY_META[diff];
                     const active = perceivedDifficulty === diff;

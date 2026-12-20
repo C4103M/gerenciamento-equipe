@@ -83,6 +83,9 @@ export async function syncMatchingProposalsForLog(params: {
       status: true,
       resultingLogId: true,
       viewedAt: true,
+      hideDetailsUntilSolved: true,
+      hideTopicsUntilSolved: true,
+      topics: { select: { id: true } },
       proposer: {
         select: { id: true, email: true, name: true },
       },
@@ -161,6 +164,18 @@ export async function syncMatchingProposalsForLog(params: {
     );
   }
   await Promise.all(updateOps);
+
+  if (params.solved) {
+    const topics = Array.from(new Set(matchedProposals
+      .filter((proposal) => proposal.hideDetailsUntilSolved || proposal.hideTopicsUntilSolved)
+      .flatMap((proposal) => proposal.topics.map((topic) => topic.id))));
+    if (topics.length > 0) {
+      await prisma.problemLog.update({
+        where: { id: params.logId },
+        data: { topics: { connect: topics.map((id) => ({ id })) } },
+      });
+    }
+  }
 
   const statusChangedProposals = proposalsToCommit.filter(
     (proposal) =>

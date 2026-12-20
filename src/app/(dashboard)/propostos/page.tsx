@@ -8,6 +8,7 @@ import {
 import { requireTeamMember } from "@/lib/auth";
 import { getCachedTeamMembers, getCachedTopics } from "@/lib/cache";
 import { prisma } from "@/lib/prisma";
+import { visibleProposalDetails } from "@/lib/proposal-details";
 import type { MemberSummary, ProposedProblemItem } from "@/types";
 
 const PAGE_SIZE = 20;
@@ -51,6 +52,8 @@ const PROPOSAL_SELECT = {
   url: true,
   platform: true,
   suggestedDifficulty: true,
+  hideDetailsUntilSolved: true,
+  hideTopicsUntilSolved: true,
   message: true,
   status: true,
   resultingLogId: true,
@@ -87,7 +90,9 @@ function serializeProposal(
     title: p.title,
     url: p.url,
     platform: p.platform,
-    suggestedDifficulty: p.suggestedDifficulty,
+    ...visibleProposalDetails(p),
+    hideDetailsUntilSolved: p.hideDetailsUntilSolved,
+    hideTopicsUntilSolved: p.hideTopicsUntilSolved,
     message: p.message,
     status: p.status,
     resultingLogId: p.resultingLogId,
@@ -98,7 +103,6 @@ function serializeProposal(
     updatedAt: p.updatedAt.toISOString(),
     proposer: p.proposer,
     assignee: p.assignee,
-    topics: p.topics,
   };
 }
 

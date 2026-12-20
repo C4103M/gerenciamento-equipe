@@ -44,7 +44,9 @@ export interface ProblemLogItem {
   platform: Platform;
   externalId?: string | null;
   externalRating?: number | null;
-  perceivedDifficulty: Difficulty;
+  perceivedDifficulty: Difficulty | null;
+  hideTopicsUntilSolved: boolean;
+  hideDifficultyUntilSolved: boolean;
   solved: boolean;
   notes: string | null;
   solutionUrl: string | null;
@@ -66,6 +68,8 @@ export interface ProposedProblemItem {
   url: string;
   platform: Platform;
   suggestedDifficulty: Difficulty | null;
+  hideDetailsUntilSolved: boolean;
+  hideTopicsUntilSolved: boolean;
   message: string | null;
   status: ProposalStatus;
   resultingLogId: string | null;

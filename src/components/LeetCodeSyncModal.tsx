@@ -1110,17 +1110,17 @@ function LeetCodeSyncContent({
                             {/* Per-row quick editors */}
                             <div className="flex flex-wrap items-center gap-2 pl-7 sm:shrink-0 sm:pl-0">
                               <select
-                                value={item.perceivedDifficulty}
+                                value={item.perceivedDifficulty ?? ""}
                                 onChange={(e) =>
                                   updateTriageItem(item.key, {
-                                    perceivedDifficulty: e.target
-                                      .value as Difficulty,
+                                    perceivedDifficulty: e.target.value ? e.target.value as Difficulty : null,
                                   })
                                 }
                                 disabled={!item.selected || isRunning}
                                 aria-label={`Dificuldade de ${item.title}`}
                                 className="rounded-lg border border-zinc-800 bg-zinc-900 px-2 py-1.5 text-xs text-zinc-200 focus:border-indigo-500 focus:outline-none"
                               >
+                                <option value="">Nenhuma</option>
                                 {DIFFICULTIES.map((diff) => (
                                   <option key={diff} value={diff}>
                                     {DIFFICULTY_META[diff].label}

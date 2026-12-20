@@ -16,6 +16,7 @@ import { lookupCodeforcesProblemAction } from "@/actions/codeforces";
 import { lookupLeetCodeProblemAction } from "@/actions/leetcode";
 import { proposeProblemAction } from "@/actions/proposals";
 import { MemberAvatar, PlatformBadge } from "@/components/Badges";
+import { ProblemHistoryNotice } from "@/components/ProblemHistoryNotice";
 import { TopicSelector } from "@/components/TopicSelector";
 import { parseCodeforcesRef } from "@/lib/codeforces";
 import { parseLeetCodeRef } from "@/lib/leetcode";
@@ -40,7 +41,7 @@ const SUGGESTED_DIFFICULTY_OPTIONS: Array<{
 }> = [
   {
     value: null,
-    label: "Nenhum",
+    label: "Nenhuma",
     activeClass: "border-indigo-500/50 bg-indigo-500/15 text-indigo-200",
   },
   {
@@ -107,8 +108,14 @@ function ProposeProblemContent({
   const [title, setTitle] = useState("");
   const [url, setUrl] = useState("");
   const [topicIds, setTopicIds] = useState<string[]>([]);
+  const [lookupSuggestions, setLookupSuggestions] = useState<{
+    topicIds: string[];
+    difficulty: Difficulty | null;
+  } | null>(null);
   const [suggestedDifficulty, setSuggestedDifficulty] =
     useState<Difficulty | null>(null);
+  const [hideTopicsUntilSolved, setHideTopicsUntilSolved] = useState(false);
+  const [hideDetailsUntilSolved, setHideDetailsUntilSolved] = useState(false);
   const [cfRating, setCfRating] = useState<number | null>(null);
   const [message, setMessage] = useState("");
   const [isLookingUp, setIsLookingUp] = useState(false);
@@ -197,12 +204,7 @@ function ProposeProblemContent({
         setTitle(data.title);
         setUrl(data.canonicalUrl);
         setCfRating(data.rating);
-        if (data.matchedTopicIds.length > 0) {
-          setTopicIds(data.matchedTopicIds);
-        }
-        if (data.suggestedDifficulty) {
-          setSuggestedDifficulty(data.suggestedDifficulty);
-        }
+        setLookupSuggestions({ topicIds: data.matchedTopicIds, difficulty: data.suggestedDifficulty });
 
         const ratingPart = data.rating
           ? `Rating ${data.rating}`
@@ -231,12 +233,7 @@ function ProposeProblemContent({
         setTitle(data.title);
         setUrl(data.canonicalUrl);
         setCfRating(null);
-        if (data.matchedTopicIds.length > 0) {
-          setTopicIds(data.matchedTopicIds);
-        }
-        if (data.suggestedDifficulty) {
-          setSuggestedDifficulty(data.suggestedDifficulty);
-        }
+        setLookupSuggestions({ topicIds: data.matchedTopicIds, difficulty: data.suggestedDifficulty });
 
         const diffPart = data.lcDifficulty
           ? `Dificuldade ${data.lcDifficulty}`
@@ -267,6 +264,7 @@ function ProposeProblemContent({
   }
 
   function handleUrlChange(nextValue: string) {
+    setLookupSuggestions(null);
     setUrl(nextValue);
     setLookupStatus(null);
 
@@ -345,11 +343,6 @@ function ProposeProblemContent({
       setError("Informe o link da questão (Codeforces, LeetCode, etc.).");
       return;
     }
-    if (topicIds.length === 0) {
-      setError("Selecione pelo menos 1 tópico.");
-      return;
-    }
-
     setIsSubmitting(true);
     try {
       const result = await proposeProblemAction({
@@ -358,6 +351,8 @@ function ProposeProblemContent({
         url,
         topicIds,
         suggestedDifficulty,
+        hideTopicsUntilSolved,
+        hideDetailsUntilSolved,
         message,
       });
 
@@ -652,6 +647,8 @@ function ProposeProblemContent({
               )}
             </div>
 
+            <ProblemHistoryNotice url={url} memberIds={assigneeIds} />
+
             {/* Title */}
             <div className="space-y-1.5">
               <label
@@ -673,14 +670,40 @@ function ProposeProblemContent({
 
             {/* Topics */}
             <div className="space-y-1.5">
-              <span className="block text-sm font-medium text-zinc-200">
-                Tópicos <span className="text-rose-400">*</span>
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="block text-sm font-medium text-zinc-200">
+                  Tópicos <span className="text-xs font-normal text-zinc-500">(opcional)</span>
+                </span>
+                <button
+                  type="button"
+                  aria-pressed={topicIds.length === 0}
+                  onClick={() => {
+                    setTopicIds([]);
+                  }}
+                  className={cn(
+                    "rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors",
+                    topicIds.length === 0
+                      ? "border-indigo-500/50 bg-indigo-500/15 text-indigo-200"
+                      : "border-zinc-800 bg-zinc-950 text-zinc-400 hover:text-zinc-200"
+                  )}
+                >
+                  Nenhum
+                </button>
+              </div>
               <TopicSelector
                 allTopics={topics}
                 selectedIds={topicIds}
                 onChange={setTopicIds}
               />
+              {lookupSuggestions ? (
+                <button type="button" className="text-xs text-indigo-300 hover:text-indigo-200"
+                  onClick={() => {
+                    setTopicIds(lookupSuggestions.topicIds);
+                    setSuggestedDifficulty(lookupSuggestions.difficulty);
+                  }}>
+                  Aplicar sugestões de tópicos e dificuldade
+                </button>
+              ) : null}
             </div>
 
             {/* Suggested Difficulty (optional) */}
@@ -711,7 +734,9 @@ function ProposeProblemContent({
                       type="button"
                       role="radio"
                       aria-checked={active}
-                      onClick={() => setSuggestedDifficulty(option.value)}
+                      onClick={() => {
+                        setSuggestedDifficulty(option.value);
+                      }}
                       className={cn(
                         "rounded-lg border px-3 py-1.5 text-xs font-medium transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500",
                         active
@@ -724,6 +749,20 @@ function ProposeProblemContent({
                   );
                 })}
               </div>
+            </div>
+
+            <div className="space-y-2 rounded-xl border border-zinc-800 bg-zinc-950/60 p-3">
+              <label className="flex items-center gap-2 text-sm text-zinc-300">
+                <input type="checkbox" checked={hideTopicsUntilSolved || hideDetailsUntilSolved}
+                  disabled={hideDetailsUntilSolved}
+                  onChange={(e) => setHideTopicsUntilSolved(e.target.checked)} className="accent-indigo-500" />
+                Esconder tópicos até resolver
+              </label>
+              <label className="flex items-center gap-2 text-sm text-zinc-300">
+                <input type="checkbox" checked={hideDetailsUntilSolved}
+                  onChange={(e) => setHideDetailsUntilSolved(e.target.checked)} className="accent-indigo-500" />
+                Esconder também a dificuldade até resolver
+              </label>
             </div>
 
             {/* Message */}

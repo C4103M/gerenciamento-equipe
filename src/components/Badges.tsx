@@ -22,7 +22,8 @@ export function PlatformBadge({ platform }: { platform: Platform }) {
 }
 
 /** Badge displaying the perceived or suggested difficulty level. */
-export function DifficultyBadge({ difficulty }: { difficulty: Difficulty }) {
+export function DifficultyBadge({ difficulty }: { difficulty: Difficulty | null }) {
+  if (!difficulty) return null;
   const meta = DIFFICULTY_META[difficulty];
   return (
     <span className={cn(BADGE_BASE_CLASS, meta.className)}>{meta.label}</span>

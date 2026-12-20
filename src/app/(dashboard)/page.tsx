@@ -18,6 +18,7 @@ import {
   TopicBadge,
 } from "@/components/Badges";
 import { DashboardClient } from "@/components/DashboardClient";
+import { RevealProblemDetails } from "@/components/RevealProblemDetails";
 import {
   type DashboardMemberCardItem,
   DashboardMemberGrid,
@@ -38,6 +39,7 @@ import {
   parsePeriodSearchParams,
 } from "@/lib/period";
 import { prisma } from "@/lib/prisma";
+import { visibleLogDifficulty, visibleLogTopics } from "@/lib/proposal-details";
 import { formatRelativeDate } from "@/lib/utils";
 import type { MemberSummary, TopicItem } from "@/types";
 
@@ -48,6 +50,8 @@ const LATEST_LOG_SELECT = {
   platform: true,
   externalRating: true,
   perceivedDifficulty: true,
+  hideTopicsUntilSolved: true,
+  hideDifficultyUntilSolved: true,
   solved: true,
   needsReview: true,
   attemptCount: true,
@@ -720,12 +724,12 @@ export default async function DashboardPage({
 
                       <div className="flex flex-wrap items-center gap-1.5">
                         <PlatformBadge platform={log.platform} />
-                        {log.externalRating ? (
+                        {log.externalRating && (!log.hideDifficultyUntilSolved || log.solved) ? (
                           <span className="inline-flex items-center rounded-md border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 font-mono text-xs font-medium text-sky-300">
                             CF {log.externalRating}
                           </span>
                         ) : null}
-                        <DifficultyBadge difficulty={log.perceivedDifficulty} />
+                        <DifficultyBadge difficulty={visibleLogDifficulty(log)} />
                         {log.solved ? (
                           <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-xs font-medium text-emerald-300">
                             Resolvida
@@ -743,12 +747,15 @@ export default async function DashboardPage({
                         ) : null}
                       </div>
 
-                      {log.topics.length > 0 ? (
+                      {visibleLogTopics(log).length > 0 ? (
                         <div className="flex flex-wrap gap-1.5">
-                          {log.topics.map((topic) => (
+                          {visibleLogTopics(log).map((topic) => (
                             <TopicBadge key={topic.id} topic={topic} />
                           ))}
                         </div>
+                      ) : null}
+                      {!log.solved && (log.hideTopicsUntilSolved || log.hideDifficultyUntilSolved) ? (
+                        <RevealProblemDetails key={log.id} kind="log" id={log.id} />
                       ) : null}
 
                       {(log.solved && log.solutionUrl) ||

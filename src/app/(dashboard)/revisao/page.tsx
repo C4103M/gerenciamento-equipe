@@ -6,6 +6,7 @@ import {
 import { requireTeamMember } from "@/lib/auth";
 import { getCachedTeamMembers, getCachedTopics } from "@/lib/cache";
 import { prisma } from "@/lib/prisma";
+import { visibleLogDifficulty, visibleLogTopics } from "@/lib/proposal-details";
 
 const PAGE_SIZE = 20;
 
@@ -46,7 +47,7 @@ export default async function RevisaoPage({
       andConditions.push({ userId: memberId });
     }
     if (topic !== "all") {
-      andConditions.push({ topics: { some: { id: topic } } });
+      andConditions.push({ topics: { some: { id: topic } }, OR: [{ hideTopicsUntilSolved: false }, { solved: true }] });
     }
     if (q) {
       andConditions.push({
@@ -55,7 +56,7 @@ export default async function RevisaoPage({
           { url: { contains: q, mode: "insensitive" } },
           { notes: { contains: q, mode: "insensitive" } },
           { user: { name: { contains: q, mode: "insensitive" } } },
-          { topics: { some: { name: { contains: q, mode: "insensitive" } } } },
+          { OR: [{ hideTopicsUntilSolved: false }, { solved: true }], topics: { some: { name: { contains: q, mode: "insensitive" } } } },
           {
             fromProposals: {
               some: { proposer: { name: { contains: q, mode: "insensitive" } } },
@@ -80,6 +81,8 @@ export default async function RevisaoPage({
     url: true,
     platform: true,
     perceivedDifficulty: true,
+    hideTopicsUntilSolved: true,
+    hideDifficultyUntilSolved: true,
     solved: true,
     notes: true,
     solutionUrl: true,
@@ -217,7 +220,9 @@ export default async function RevisaoPage({
       title: log.title,
       url: log.url,
       platform: log.platform,
-      perceivedDifficulty: log.perceivedDifficulty,
+      perceivedDifficulty: visibleLogDifficulty(log),
+      hideDifficultyUntilSolved: log.hideDifficultyUntilSolved,
+      hideTopicsUntilSolved: log.hideTopicsUntilSolved,
       solved: log.solved,
       notes: log.notes,
       solutionUrl: log.solutionUrl,
@@ -228,7 +233,7 @@ export default async function RevisaoPage({
       createdAt: log.createdAt.toISOString(),
       updatedAt: log.updatedAt.toISOString(),
       user: log.user,
-      topics: log.topics,
+      topics: visibleLogTopics(log),
       fromProposalProposerName: externalProposal?.proposer.name ?? null,
     };
   });

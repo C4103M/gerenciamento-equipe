@@ -35,6 +35,7 @@ import { CodeforcesSyncModal } from "@/components/CodeforcesSyncModal";
 import { LeetCodeSyncModal } from "@/components/LeetCodeSyncModal";
 import { PeriodFilterButton } from "@/components/PeriodFilterButton";
 import { ProblemFormModal } from "@/components/ProblemFormModal";
+import { RevealProblemDetails } from "@/components/RevealProblemDetails";
 import { SolutionLinks } from "@/components/SolutionViewerModal";
 import type { PeriodFilterValue } from "@/lib/period";
 import { DIFFICULTY_META, PLATFORM_META } from "@/lib/platform";
@@ -626,6 +627,9 @@ export function QuestoesClient({
                           <TopicBadge key={topic.id} topic={topic} />
                         ))}
                       </div>
+                      {!problem.solved && (problem.hideTopicsUntilSolved || problem.hideDifficultyUntilSolved) ? (
+                        <RevealProblemDetails key={problem.id} kind="log" id={problem.id} />
+                      ) : null}
 
                       {/* Notes Box */}
                       {problem.notes ? (

@@ -121,7 +121,9 @@ model ProblemLog {
   platform            Platform          @default(OUTRO)
   externalId          String?
   externalRating      Int?
-  perceivedDifficulty Difficulty        @default(MEDIO)
+  perceivedDifficulty Difficulty?
+  hideTopicsUntilSolved Boolean        @default(false)
+  hideDifficultyUntilSolved Boolean    @default(false)
   solved              Boolean           @default(true)
   notes               String?           @db.Text
   solutionUrl         String?
@@ -162,6 +164,8 @@ model ProposedProblem {
   platform            Platform       @default(OUTRO)
   externalId          String?
   suggestedDifficulty Difficulty?
+  hideDetailsUntilSolved Boolean @default(false)
+  hideTopicsUntilSolved Boolean @default(false)
   message             String?        @db.Text
   status              ProposalStatus @default(PENDENTE)
   resultingLogId      String?
